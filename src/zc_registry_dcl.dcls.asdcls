@@ -1,0 +1,7 @@
+@EndUserText.label: 'Access control for registry'
+@MappingRole: true
+define role ZC_REGISTRY_DCL {
+   grant select on ZC_REGISTRY
+    where inheriting conditions from entity ZI_REGISTRY;
+     
+}

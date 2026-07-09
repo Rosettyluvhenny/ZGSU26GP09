@@ -1,0 +1,12 @@
+@EndUserText.label: 'Service definition for registry'
+define service ZSR_REGISTRY {
+  expose ZC_REGISTRY as Registry;
+  expose ZC_VERSION as Version;
+  expose ZI_LOG as Log;
+  expose ZC_VRS_DETAIL as Detail;
+  expose ZC_SCAN_JOB as ScanJob;
+  expose ZI_GRP_STAT_VH;
+  expose ZI_GRP_TYPE_VH;
+  expose ZI_TRGR_TYPE_VH;
+  expose ZI_VRS_STAT_VH;
+}

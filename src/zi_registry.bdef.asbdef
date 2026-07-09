@@ -1,0 +1,106 @@
+managed implementation in class zbp_i_registry unique;
+strict ( 2 );
+with privileged mode disabling EmptyContext;
+define behavior for ZI_REGISTRY alias Registry //alias <alias_name>
+persistent table zgp9_registry
+lock master
+authorization master ( global)
+etag master LastChangeAt
+with additional save
+{
+  create ( features : global );
+  update ( features : global );
+//    delete;
+  action ( features: instance )  generateVersion result [1] ZI_VERSION_RESULT;
+//  static action scanVersion ;
+  static action getPermissions
+  result [0..*] ZI_PERMISSION;
+//   static action SendCompareReport
+//   parameter ZD_SEND_COMPARE_REPORT_PARAM
+//   result [1] $self;
+
+  association _Version {create; }
+  association _Detail;
+  field ( readonly ) RegisteredBy, RegisteredAt, LastChangeAt;
+  field ( readonly, numbering : managed ) GroupId;
+  field ( mandatory: create ) GroupName, GroupType;
+  field (readonly: update) GroupName, GroupType;
+  validation validateStructure       on save { create; field GroupName, GroupType, VersionNo; }
+  validation validateNonActiveDupe   on save { create; field GroupName, GroupType, VersionNo; }
+  validation validateExists          on save { create; field GroupName, GroupType, VersionNo; }
+  validation validateStatus on save { create; update; field Status; }
+  determination setDerivedFields on modify { create; }
+
+  mapping for zgp9_registry
+  {
+    GroupId = group_id;
+    GroupName = group_name;
+    GroupType = group_type;
+    VersionNo = version_no;
+    Status = status;
+    RegisteredBy = registered_by;
+    RegisteredAt = registered_at;
+    LastChangeAt = last_change_at;
+    Description = description;
+    TotalLastChangeAt = total_last_change_at;
+  }
+}
+
+define behavior for ZI_VERSION alias Version//alias <alias_name>
+persistent table zgp9_version
+lock dependent by _Registry
+authorization dependent by _Registry
+etag master LastChangeAt
+{
+  update;
+  delete;
+  static action compareVersion parameter ZD_VRS_COMPARE_PARAM result [1] ZDVRSDIFFRESULT;
+  action generateDetail result [1] ZI_DETAIL_RESULT;
+  field ( readonly ) GroupId;
+  association _Registry;
+  association _Detail { create; }
+  field ( readonly, numbering : managed ) VersionId;
+  mapping for zgp9_version
+  {
+    VersionId = version_id;
+    GroupId = group_id;
+    VersionNo = version_no;
+    GroupHash = group_hash;
+    Status = status;
+    CreatedBy = created_by;
+    CreatedAt = created_at;
+    TriggerType = trigger_type;
+    LatestVersion = latest_version;
+    LastChangeAt = last_change_at;
+  }
+}
+
+define behavior for ZI_VRS_DETAIL alias Detail//alias <alias_name>
+persistent table zgp9_vrs_detail
+lock dependent by _Registry
+authorization dependent by _Registry
+etag master LastChangeAt
+{
+  update;
+  delete;
+  field ( readonly ) VersionId, GroupId;
+  field ( readonly, numbering : managed ) DetailId;
+  static action getParseMetadata parameter ZD_DETAIL_PARAM result [1] ZI_METADATA_RESULT;
+  static action getNodeTree parameter ZD_DETAIL_PARAM result [1] znodetreeresult;
+  static action compareNodeTree parameter ZD_DETAIL_COMPARE_PARAM result [1] ZDNODEDIFFRESULT;
+  association _Version;
+  association _Registry;
+  mapping for zgp9_vrs_detail
+  {
+    DetailId = detail_id;
+    VersionId = version_id;
+    GroupId = group_id;
+    ServiceDefId = service_def_id;
+    ServiceHash = service_hash;
+    MetadataXml = metadata_xml;
+    LastChangeAt = last_change_at;
+  }
+}
+
+
+define authorization context EmptyContext { }

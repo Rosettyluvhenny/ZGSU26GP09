@@ -1,0 +1,351 @@
+CLASS zcl_gsu26_report_builder DEFINITION
+  PUBLIC
+  FINAL
+  CREATE PUBLIC.
+
+  PUBLIC SECTION.
+
+    CLASS-METHODS to_html
+      IMPORTING
+        is_result      TYPE zcl_gsu26_metadata_comparator=>ty_compare_result
+        iv_show_unchanged TYPE abap_bool DEFAULT abap_false
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+  PRIVATE SECTION.
+
+    CLASS-METHODS build_header
+      IMPORTING
+        is_result      TYPE zcl_gsu26_metadata_comparator=>ty_compare_result
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+    CLASS-METHODS build_summary
+      IMPORTING
+        is_result      TYPE zcl_gsu26_metadata_comparator=>ty_compare_result
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+    CLASS-METHODS build_struct_diff
+      IMPORTING
+        is_result         TYPE zcl_gsu26_metadata_comparator=>ty_compare_result
+        iv_show_unchanged TYPE abap_bool
+      RETURNING
+        VALUE(rv_html)    TYPE string.
+
+    CLASS-METHODS build_xml_diff
+      IMPORTING
+        is_result      TYPE zcl_gsu26_metadata_comparator=>ty_compare_result
+      RETURNING
+        VALUE(rv_html) TYPE string.
+
+    CLASS-METHODS get_status_color
+      IMPORTING
+        iv_status      TYPE string
+      RETURNING
+        VALUE(rv_color) TYPE string.
+
+    CLASS-METHODS get_status_icon
+      IMPORTING
+        iv_status     TYPE string
+      RETURNING
+        VALUE(rv_icon) TYPE string.
+
+    CLASS-METHODS escape_html
+      IMPORTING
+        iv_input       TYPE string
+      RETURNING
+        VALUE(rv_output) TYPE string.
+
+ENDCLASS.
+
+
+CLASS zcl_gsu26_report_builder IMPLEMENTATION.
+
+  METHOD to_html.
+    " ── CSS inline styles ────────────────────────────────────────
+    DATA(lv_style) =
+      `<style>` &&
+      `  body { font-family: Arial, sans-serif; font-size: 13px; ` &&
+      `         padding: 20px; color: #333; background: #f9f9f9; }` &&
+      `  h1   { color: #1a73e8; font-size: 20px; margin-bottom: 4px; }` &&
+      `  h2   { color: #444; font-size: 15px; margin-top: 24px; ` &&
+      `         border-bottom: 2px solid #1a73e8; padding-bottom: 4px; }` &&
+      `  .meta-box { background: #fff; border: 1px solid #ddd; ` &&
+      `              border-radius: 6px; padding: 12px 16px; ` &&
+      `              margin-bottom: 16px; }` &&
+      `  .meta-box p { margin: 4px 0; }` &&
+      `  .summary-grid { display: flex; flex-wrap: wrap; gap: 8px; ` &&
+      `                  margin-bottom: 16px; }` &&
+      `  .summary-card { border-radius: 6px; padding: 10px 16px; ` &&
+      `                  min-width: 100px; text-align: center; ` &&
+      `                  background: #fff; border: 1px solid #ddd; }` &&
+      `  .summary-card .count { font-size: 24px; font-weight: bold; }` &&
+      `  .summary-card .label { font-size: 11px; color: #666; }` &&
+      `  table  { border-collapse: collapse; width: 100%; ` &&
+      `           background: #fff; border-radius: 6px; ` &&
+      `           overflow: hidden; margin-bottom: 24px; }` &&
+      `  thead th { background: #1a73e8; color: #fff; ` &&
+      `             padding: 8px 12px; text-align: left; ` &&
+      `             font-size: 12px; }` &&
+      `  tbody td { padding: 7px 12px; border-bottom: 1px solid #eee; ` &&
+      `             vertical-align: top; font-size: 12px; }` &&
+      `  tbody tr:last-child td { border-bottom: none; }` &&
+      `  tbody tr:hover { background: #f5f8ff; }` &&
+      `  .badge { display: inline-block; padding: 2px 8px; ` &&
+      `           border-radius: 10px; font-size: 11px; ` &&
+      `           font-weight: bold; color: #fff; }` &&
+      `  .indent { padding-left: 24px; }` &&
+      `  .attr-row td { background: #fafafa; font-size: 11px; ` &&
+      `                 color: #555; }` &&
+      `  .old-val { color: #c62828; text-decoration: line-through; }` &&
+      `  .new-val { color: #2e7d32; }` &&
+      `  .error-box { background: #ffebee; border: 1px solid #ef9a9a; ` &&
+      `               border-radius: 6px; padding: 12px; color: #c62828; }` &&
+      `  .footer { margin-top: 32px; font-size: 11px; color: #999; ` &&
+      `            text-align: center; border-top: 1px solid #eee; ` &&
+      `            padding-top: 12px; }` &&
+      `</style>`.
+
+    " ── Assemble ─────────────────────────────────────────────────
+    rv_html =
+      `<!DOCTYPE html><html><head>` &&
+      `<meta charset="UTF-8">` &&
+      `<title>OData Metadata Compare Report</title>` &&
+      lv_style &&
+      `</head><body>` &&
+      `<h1>&#128202; OData Metadata Compare Report</h1>` &&
+      build_header( is_result ) &&
+      COND #(
+        WHEN is_result-parse_error IS NOT INITIAL
+        THEN `<div class="error-box"><b>Parse Error:</b> ` &&
+             escape_html( is_result-parse_error ) && `</div>`
+        ELSE build_summary( is_result ) &&
+             build_struct_diff(
+               is_result         = is_result
+               iv_show_unchanged = iv_show_unchanged ) &&
+             build_xml_diff( is_result ) ) &&
+      `<div class="footer">Generated by ZCL_GSU26_REPORT_BUILDER` &&
+      ` &bull; SAP S/4HANA OData Registry System</div>` &&
+      `</body></html>`.
+  ENDMETHOD.
+
+
+  METHOD build_header.
+    rv_html =
+      `<div class="meta-box">` &&
+      `<p><b>OData Version &nbsp;:</b> ` && escape_html( is_result-odata_version ) && `</p>` &&
+      `<p><b>Base Version &nbsp;&nbsp;:</b> ` && escape_html( is_result-base_version_id ) && `</p>` &&
+      `<p><b>Compare Version:</b> ` && escape_html( is_result-compare_version_id ) && `</p>` &&
+      `</div>`.
+  ENDMETHOD.
+
+
+  METHOD build_summary.
+  DATA lv_cards TYPE string.
+
+  " Added
+  lv_cards = lv_cards &&
+    `<div class="summary-card">` &&
+    `<div class="count" style="color:#2e7d32">` &&
+    |{ is_result-added }| &&
+    `</div><div class="label">Added</div></div>`.
+
+  " Removed
+  lv_cards = lv_cards &&
+    `<div class="summary-card">` &&
+    `<div class="count" style="color:#c62828">` &&
+    |{ is_result-removed }| &&
+    `</div><div class="label">Removed</div></div>`.
+
+  " Changed
+  lv_cards = lv_cards &&
+    `<div class="summary-card">` &&
+    `<div class="count" style="color:#e65100">` &&
+    |{ is_result-changed }| &&
+    `</div><div class="label">Changed</div></div>`.
+
+  " Moved
+  lv_cards = lv_cards &&
+    `<div class="summary-card">` &&
+    `<div class="count" style="color:#1565c0">` &&
+    |{ is_result-moved }| &&
+    `</div><div class="label">Moved</div></div>`.
+
+  " Renamed
+  lv_cards = lv_cards &&
+    `<div class="summary-card">` &&
+    `<div class="count" style="color:#6a1b9a">` &&
+    |{ is_result-renamed }| &&
+    `</div><div class="label">Renamed</div></div>`.
+
+  " Type Changed
+  lv_cards = lv_cards &&
+    `<div class="summary-card">` &&
+    `<div class="count" style="color:#00838f">` &&
+    |{ is_result-type_changed }| &&
+    `</div><div class="label">Type Changed</div></div>`.
+
+  " Unchanged
+  lv_cards = lv_cards &&
+    `<div class="summary-card">` &&
+    `<div class="count" style="color:#757575">` &&
+    |{ is_result-unchanged }| &&
+    `</div><div class="label">Unchanged</div></div>`.
+
+  rv_html =
+    `<h2>&#128200; Delta Summary</h2>` &&
+    `<div class="summary-grid">` && lv_cards && `</div>`.
+ENDMETHOD.
+
+
+  METHOD build_struct_diff.
+    DATA lv_rows TYPE string.
+
+    LOOP AT is_result-struct_diff ASSIGNING FIELD-SYMBOL(<n>).
+      IF iv_show_unchanged = abap_false AND <n>-status = 'unchanged'.
+        CONTINUE.
+      ENDIF.
+
+      DATA(lv_color) = get_status_color( <n>-status ).
+      DATA(lv_icon)  = get_status_icon( <n>-status ).
+      DATA(lv_indent_class) = COND #(
+        WHEN <n>-indent > 0 THEN ` class="indent"` ELSE `` ).
+
+      " Main row
+      lv_rows = lv_rows &&
+        `<tr>` &&
+        `<td` && lv_indent_class && `>` &&
+        `<span class="badge" style="background:` && lv_color && `">` &&
+        lv_icon && `</span></td>` &&
+        `<td` && lv_indent_class && `>` && escape_html( <n>-name ) && `</td>` &&
+        `<td>` && escape_html( <n>-ntype ) && `</td>` &&
+        `<td><span class="badge" style="background:` && lv_color && `">` &&
+        escape_html( <n>-status ) && `</span></td>` &&
+        `<td>` && escape_html( <n>-note ) && `</td>` &&
+        `</tr>`.
+
+      " Attribute diff rows
+      LOOP AT <n>-attr_diffs ASSIGNING FIELD-SYMBOL(<ad>).
+        lv_rows = lv_rows &&
+          `<tr class="attr-row">` &&
+          `<td colspan="2" style="padding-left:40px">` &&
+          `&#8627; attr: <b>` && escape_html( <ad>-attr_name ) && `</b></td>` &&
+          `<td colspan="3">` &&
+          `<span class="old-val">` && escape_html( <ad>-old_value ) && `</span>` &&
+          ` &rarr; ` &&
+          `<span class="new-val">` && escape_html( <ad>-new_value ) && `</span>` &&
+          `</td></tr>`.
+      ENDLOOP.
+    ENDLOOP.
+
+    IF lv_rows IS INITIAL.
+      lv_rows = `<tr><td colspan="5" style="text-align:center;color:#999">` &&
+                `No structural changes found.</td></tr>`.
+    ENDIF.
+
+    rv_html =
+      `<h2>&#128268; Structural Diff</h2>` &&
+      `<table><thead><tr>` &&
+      `<th>Status</th><th>Name</th><th>Type</th>` &&
+      `<th>Change</th><th>Note / Details</th>` &&
+      `</tr></thead><tbody>` &&
+      lv_rows &&
+      `</tbody></table>`.
+  ENDMETHOD.
+
+
+  METHOD build_xml_diff.
+    DATA lv_rows TYPE string.
+
+    LOOP AT is_result-xml_diff ASSIGNING FIELD-SYMBOL(<xl>).
+      DATA(lv_color) = get_status_color( <xl>-status ).
+      DATA(lv_icon)  = get_status_icon( <xl>-status ).
+
+      " Truncate content nếu quá dài
+      DATA lv_content TYPE string.
+      lv_content = <xl>-content.
+      IF strlen( lv_content ) > 200.
+        lv_content = lv_content(200) && `...`.
+      ENDIF.
+
+      lv_rows = lv_rows &&
+        `<tr>` &&
+        `<td><span class="badge" style="background:` && lv_color && `">` &&
+        lv_icon && `</span></td>` &&
+        `<td>` && |{ <xl>-line_num }| && `</td>` &&
+        `<td><span class="badge" style="background:` && lv_color && `">` &&
+        escape_html( <xl>-status ) && `</span></td>` &&
+        `<td style="font-family:monospace;font-size:11px">` &&
+        escape_html( lv_content ) && `</td>` &&
+        `</tr>`.
+
+      " Nếu là changed → hiện dòng cũ
+      IF <xl>-status = 'added' AND <xl>-old_content IS NOT INITIAL.
+        DATA lv_old TYPE string.
+        lv_old = <xl>-old_content.
+        IF strlen( lv_old ) > 200.
+          lv_old = lv_old(200) && `...`.
+        ENDIF.
+        lv_rows = lv_rows &&
+          `<tr style="background:#fff8f8">` &&
+          `<td colspan="3" style="text-align:right;color:#999;` &&
+          `font-size:11px">was:</td>` &&
+          `<td style="font-family:monospace;font-size:11px;color:#c62828">` &&
+          escape_html( lv_old ) && `</td></tr>`.
+      ENDIF.
+    ENDLOOP.
+
+    IF lv_rows IS INITIAL.
+      lv_rows = `<tr><td colspan="4" style="text-align:center;color:#999">` &&
+                `No XML node changes found.</td></tr>`.
+    ENDIF.
+
+    rv_html =
+      `<h2>&#128196; XML Node Diff</h2>` &&
+      `<table><thead><tr>` &&
+      `<th>Icon</th><th>Line</th><th>Status</th><th>Content</th>` &&
+      `</tr></thead><tbody>` &&
+      lv_rows &&
+      `</tbody></table>`.
+  ENDMETHOD.
+
+
+  METHOD get_status_color.
+    rv_color = SWITCH #( iv_status
+      WHEN 'added'        THEN '#2e7d32'
+      WHEN 'removed'      THEN '#c62828'
+      WHEN 'changed'      THEN '#e65100'
+      WHEN 'moved'        THEN '#1565c0'
+      WHEN 'renamed'      THEN '#6a1b9a'
+      WHEN 'type_changed' THEN '#00838f'
+      WHEN 'deprecated'   THEN '#f57f17'
+      WHEN 'promoted'     THEN '#558b2f'
+      ELSE                     '#757575' ).
+  ENDMETHOD.
+
+
+  METHOD get_status_icon.
+    rv_icon = SWITCH #( iv_status
+      WHEN 'added'        THEN '[+]'
+      WHEN 'removed'      THEN '[-]'
+      WHEN 'changed'      THEN '[~]'
+      WHEN 'moved'        THEN '[>]'
+      WHEN 'renamed'      THEN '[R]'
+      WHEN 'type_changed' THEN '[T]'
+      WHEN 'deprecated'   THEN '[D]'
+      WHEN 'promoted'     THEN '[P]'
+      ELSE                     '[=]' ).
+  ENDMETHOD.
+
+
+  METHOD escape_html.
+    rv_output = iv_input.
+    REPLACE ALL OCCURRENCES OF `&`  IN rv_output WITH `&amp;`.
+    REPLACE ALL OCCURRENCES OF `<`  IN rv_output WITH `&lt;`.
+    REPLACE ALL OCCURRENCES OF `>`  IN rv_output WITH `&gt;`.
+    REPLACE ALL OCCURRENCES OF `"`  IN rv_output WITH `&quot;`.
+    REPLACE ALL OCCURRENCES OF `'`  IN rv_output WITH `&#39;`.
+  ENDMETHOD.
+
+ENDCLASS.

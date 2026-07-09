@@ -1,0 +1,8 @@
+projection;
+strict ( 2 );
+
+define behavior for ZC_SCAN_JOB //alias <alias_name>
+{
+
+  use action runScan;
+}

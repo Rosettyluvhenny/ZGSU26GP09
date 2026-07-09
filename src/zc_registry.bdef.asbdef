@@ -1,0 +1,37 @@
+projection;
+strict ( 2 );
+
+define behavior for ZC_REGISTRY //alias <alias_name>
+use etag
+{
+  use create;
+  use update;
+//  use delete;
+  use action generateVersion;
+  use action getPermissions;
+//  use action scanVersion;
+  use association _Version { create; }
+  use association _Detail;
+
+//  use action SendCompareReport;
+}
+
+define behavior for ZC_VERSION//alias <alias_name>
+use etag
+{
+  use delete;
+  use action generateDetail;
+  use action compareVersion;
+  use association _Registry;
+  use association _Detail;
+}
+
+define behavior for ZC_VRS_DETAIL //alias <alias_name>
+{
+  use delete;
+  use action getParseMetadata;
+  use action getNodeTree;
+  use action compareNodeTree;
+  use association _Version;
+  use association _Registry;
+}

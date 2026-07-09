@@ -1,0 +1,25 @@
+managed implementation in class zbp_i_scan_job unique;
+strict ( 2 );
+
+define behavior for ZI_SCAN_JOB alias ScanJob
+persistent table ZGP9_SCAN_JOB
+lock master
+authorization master ( global )
+with additional save
+//etag master <field_name>
+{
+  create;
+  static action runScan result [1] $self;
+  mapping for zgp9_scan_job
+  {
+    ScanJobId =  scan_job_id;
+    Status = status;
+    TriggerType = trigger_type;
+    StartedAt = started_at;
+    FinishedAt = finished_at;
+    TotalRegistry = total_registry;
+    ChangeCount = change_count;
+    NewVersionCount = new_version_count;
+    TriggeredBy = triggered_by;
+      }
+}

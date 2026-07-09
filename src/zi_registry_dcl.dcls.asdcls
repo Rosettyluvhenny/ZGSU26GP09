@@ -1,0 +1,7 @@
+@EndUserText.label: 'Access control for registry interface'
+@MappingRole: true
+define role ZI_REGISTRY_DCL { 
+  grant select on ZI_REGISTRY
+    where Status <> 'A' 
+    or ( )= aspect pfcg_auth( Z_REGISTRY, ACTVT = '03', ZGP9ACTION = 'VIEW_ARCH' );
+}
