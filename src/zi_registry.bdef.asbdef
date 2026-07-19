@@ -15,16 +15,14 @@ with additional save
 //  static action scanVersion ;
   static action getPermissions
   result [0..*] ZI_PERMISSION;
-//   static action SendCompareReport
-//   parameter ZD_SEND_COMPARE_REPORT_PARAM
-//   result [1] $self;
+
 
   association _Version {create; }
   association _Detail;
   field ( readonly ) RegisteredBy, RegisteredAt, LastChangeAt;
   field ( readonly, numbering : managed ) GroupId;
   field ( mandatory: create ) GroupName, GroupType;
-  field (readonly: update) GroupName, GroupType;
+  field (readonly: update) GroupName, GroupType, VersionNo, Namespace;
   validation validateStructure       on save { create; field GroupName, GroupType, VersionNo; }
   validation validateNonActiveDupe   on save { create; field GroupName, GroupType, VersionNo; }
   validation validateExists          on save { create; field GroupName, GroupType, VersionNo; }
@@ -43,6 +41,7 @@ with additional save
     LastChangeAt = last_change_at;
     Description = description;
     TotalLastChangeAt = total_last_change_at;
+    NameSpace = namespace;
   }
 }
 
@@ -55,7 +54,6 @@ etag master LastChangeAt
   update;
   delete;
   static action compareVersion parameter ZD_VRS_COMPARE_PARAM result [1] ZDVRSDIFFRESULT;
-  action generateDetail result [1] ZI_DETAIL_RESULT;
   field ( readonly ) GroupId;
   association _Registry;
   association _Detail { create; }
@@ -88,6 +86,7 @@ etag master LastChangeAt
   static action getParseMetadata parameter ZD_DETAIL_PARAM result [1] ZI_METADATA_RESULT;
   static action getNodeTree parameter ZD_DETAIL_PARAM result [1] znodetreeresult;
   static action compareNodeTree parameter ZD_DETAIL_COMPARE_PARAM result [1] ZDNODEDIFFRESULT;
+  static action sendEmail parameter ZD_SEND_COMPARE_REPORT_PARAM result [1] ZI_EMAIL_SEND_RESULT;
   association _Version;
   association _Registry;
   mapping for zgp9_vrs_detail

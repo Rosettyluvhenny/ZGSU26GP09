@@ -13,14 +13,12 @@ use etag
   use association _Version { create; }
   use association _Detail;
 
-//  use action SendCompareReport;
 }
 
 define behavior for ZC_VERSION//alias <alias_name>
 use etag
 {
   use delete;
-  use action generateDetail;
   use action compareVersion;
   use association _Registry;
   use association _Detail;
@@ -32,6 +30,7 @@ define behavior for ZC_VRS_DETAIL //alias <alias_name>
   use action getParseMetadata;
   use action getNodeTree;
   use action compareNodeTree;
+  use action sendEmail;
   use association _Version;
   use association _Registry;
 }

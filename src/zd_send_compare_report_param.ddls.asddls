@@ -1,6 +1,6 @@
-@EndUserText.label: 'Parameter for Send Compare Report Action'
+@EndUserText.label: 'Param: Send Compare Email'
 define abstract entity ZD_SEND_COMPARE_REPORT_PARAM {
-  htmlContent : abap.string(0);
-  recipients  : abap.string(0);
-  subject     : abap.char(255);
+  HtmlContent : abap.string;
+  Recipients  : abap.string;
+  Subject     : abap.string;
 }

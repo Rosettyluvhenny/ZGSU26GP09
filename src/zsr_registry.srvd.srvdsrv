@@ -9,4 +9,8 @@ define service ZSR_REGISTRY {
   expose ZI_GRP_TYPE_VH;
   expose ZI_TRGR_TYPE_VH;
   expose ZI_VRS_STAT_VH;
+  expose ZC_PublishedService as PublishedService;
+  expose ZC_SERVICEDEFINITION as ServiceDefinition;
+  expose ZC_SERVICEMETADATAFULL_v4 as ServiceMetadataFullV4;
+  expose ZC_SERVICEMETADATAFULL_V2 as ServiceMetadataFullV2;
 }

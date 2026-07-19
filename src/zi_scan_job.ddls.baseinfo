@@ -3,10 +3,15 @@
 {
 "FROM":
 [
+"ZI_JOB_STAT_VH",
+"ZI_TRIGGER_VH",
 "ZGP9_SCAN_JOB"
 ],
 "ASSOCIATED":
-[],
+[
+"ZI_JOB_STAT_VH",
+"ZI_TRIGGER_VH"
+],
 "BASE":
 [],
 "ANNO_REF":

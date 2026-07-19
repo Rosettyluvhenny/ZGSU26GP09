@@ -22,6 +22,7 @@ CLASS zcl_version_generator DEFINITION
         RegisteredAt TYPE timestamp,
         LastChangeAt TYPE abp_locinst_lastchange_tstmpl,
         Description  TYPE c LENGTH 255,
+        Namespace    TYPE /iwfnd/med_mdl_namespace,
       END OF ty_Registry,
       BEGIN OF ty_Version,
         VersionId     TYPE sysuuid_x16,
@@ -50,6 +51,15 @@ CLASS zcl_version_generator DEFINITION
                 VALUE(rs_result) TYPE ty_version_result
       RAISING   zcx_gsu26gp9.
 
+        CLASS-METHODS xml_to_gzip
+      IMPORTING iv_xml         TYPE string
+      RETURNING VALUE(rv_gzip) TYPE xstring
+      RAISING   zcx_gsu26gp9.
+
+    CLASS-METHODS gzip_to_xml
+      IMPORTING iv_gzip      TYPE xstring
+      RETURNING VALUE(rv_xml) TYPE string
+      RAISING   zcx_gsu26gp9.
   PRIVATE SECTION.
 
     " Accumulated payloads built per registry entry before the single MODIFY
@@ -108,7 +118,9 @@ CLASS zcl_version_generator DEFINITION
 ENDCLASS.
 
 
-CLASS zcl_version_generator IMPLEMENTATION.
+
+CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
+
 
   METHOD generate.
 
@@ -121,21 +133,21 @@ CLASS zcl_version_generator IMPLEMENTATION.
     DATA lt_v2_keys TYPE zcl_registry_helper=>tt_v2_keys.
     DATA lt_v4_keys TYPE zcl_registry_helper=>tt_v4_keys.
 
-    LOOP AT lt_registry ASSIGNING FIELD-SYMBOL(<ls_registry>).
-      CASE <ls_registry>-GroupType.
+    LOOP AT lt_registry INTO DATA(ls_registry).
+      CASE ls_registry-GroupType.
         WHEN '001'.
-          IF <ls_registry>-VersionNo IS INITIAL.
+          IF ls_registry-VersionNo IS INITIAL.
             zcx_gsu26gp9=>raise_invalid_input( iv_field =  'Version No').
             CONTINUE. " skip DB check — nothing valid to look up
           ENDIF.
 
           APPEND VALUE #(
-            object_name     = <ls_registry>-GroupName
-            service_version = <ls_registry>-VersionNo )
+            service_name     = ls_registry-GroupName
+            service_version = ls_registry-VersionNo )
             TO lt_v2_keys.
 
         WHEN '002'.
-          APPEND VALUE #( group_name = <ls_registry>-GroupName )
+          APPEND VALUE #( group_name = ls_registry-GroupName )
             TO lt_v4_keys.
 
         WHEN OTHERS.
@@ -151,13 +163,13 @@ CLASS zcl_version_generator IMPLEMENTATION.
     DELETE lt_all_versions
               WHERE LatestVersion <> abap_true.
 
-    LOOP AT lt_registry INTO DATA(ls_registry).
+    LOOP AT lt_registry INTO ls_registry.
 
       IF zcl_registry_helper=>is_v2_found(
-               iv_service_name = <ls_registry>-GroupName
-               iv_version_no   = <ls_registry>-VersionNo
+               iv_service_name = ls_registry-GroupName
+               iv_version_no   = ls_registry-VersionNo
                it_hits         = lt_v2_hits ) = abap_true or zcl_registry_helper=>is_v4_found(
-               iv_service_name = <ls_registry>-GroupName
+               iv_service_name = ls_registry-GroupName
                it_hits         = lt_v4_hits ) = abap_true .
 
       " Filter versions belonging to this registry entry.
@@ -170,7 +182,7 @@ CLASS zcl_version_generator IMPLEMENTATION.
 
       ENDLOOP.
 
-      DATA(lv_initial) = xsdbool( lt_all_versions IS INITIAL ).
+      DATA(lv_initial) = xsdbool( lt_versions_for_entry IS INITIAL ).
 
       DATA ls_payload TYPE ty_version_payload.
       ls_payload-registry_tky = ls_registry-GroupId.
@@ -179,8 +191,8 @@ CLASS zcl_version_generator IMPLEMENTATION.
         WHEN '001'.
           prepare_v2(
             EXPORTING
-              is_registry = CORRESPONDING #( ls_registry-%data )
-              it_version  =  CORRESPONDING #( lt_all_versions )
+              is_registry = CORRESPONDING #( ls_registry )
+              it_version  =  lt_versions_for_entry
               iv_initial  = lv_initial
             IMPORTING
               es_payload  = ls_payload ).
@@ -241,22 +253,23 @@ CLASS zcl_version_generator IMPLEMENTATION.
 
   METHOD prepare_v2.
     " Fetch metadata V2
-    DATA(lv_metadata_v2) = zcl_gp9_metadata_provider=>fetch_metadata_xml_v2(
+    DATA(lv_metadata_v2) = zcl_dtl_metadata_provider=>fetch_metadata_xml_v2(
                              iv_service_name = is_registry-GroupName
-                             iv_version      = is_registry-VersionNo ).
+                             iv_version      = is_registry-VersionNo
+                             iv_namespace = is_registry-namespace ).
 
     " Calculate group hash
-    DATA(lv_group_hash) = zcl_gp9_metadata_provider=>calculate_hash(
+    DATA(lv_group_hash) = zcl_dtl_metadata_provider=>calculate_hash(
                             iv_metadata   = lv_metadata_v2
                             iv_group_name = is_registry-GroupName ).
 
     " ZIP
-    DATA(lv_metadata_zip) = zcl_gzip_helper=>xml_to_gzip( iv_xml = lv_metadata_v2 ).
+    DATA(lv_metadata_zip) = xml_to_gzip( iv_xml = lv_metadata_v2 ).
 
     " Parse metadata (side effects only)
-    zcl_xml_parser=>parse_metadata(
-      EXPORTING iv_xml    = lv_metadata_v2
-      RECEIVING rs_result = DATA(ls_overall_stat) ).
+*    zcl_xml_parser=>parse_metadata(
+*      EXPORTING iv_xml    = lv_metadata_v2
+*      RECEIVING rs_result = DATA(ls_overall_stat) ).
 
     " Determine version number; guard against identical hash
     DATA lv_version_no TYPE numc4.
@@ -291,17 +304,17 @@ CLASS zcl_version_generator IMPLEMENTATION.
     DATA lv_metadata_zip TYPE string.
 
     " Fetch all service metadata V4 for the group
-    DATA(lt_metadata_v4) = zcl_gp9_metadata_provider=>fetch_metadata_xml_v4(
+    DATA(lt_metadata_v4) = zcl_dtl_metadata_provider=>fetch_metadata_xml_v4(
                              iv_group_id = is_registry-GroupName ).
 
     " Hash + encode each service, accumulate detail targets
     LOOP AT lt_metadata_v4 INTO DATA(ls_metadata_v4).
 
-      DATA(lv_service_hash) = zcl_gp9_metadata_provider=>calculate_hash(
+      DATA(lv_service_hash) = zcl_dtl_metadata_provider=>calculate_hash(
                                 iv_metadata   = ls_metadata_v4-metadata_xml
                                 iv_group_name = CONV #( ls_metadata_v4-iv_service_name ) ).
 
-      lv_metadata_zip = zcl_gzip_helper=>xml_to_gzip(
+      lv_metadata_zip = xml_to_gzip(
                              iv_xml = ls_metadata_v4-metadata_xml ).
 
       APPEND VALUE #(
@@ -322,7 +335,7 @@ CLASS zcl_version_generator IMPLEMENTATION.
       FOR ls_hash IN lt_metadata_v4
       NEXT lv_all = lv_all && ls_hash-metadata_xml ).
 
-    DATA(lv_group_hash) = zcl_gp9_metadata_provider=>calculate_hash(
+    DATA(lv_group_hash) = zcl_dtl_metadata_provider=>calculate_hash(
                             iv_metadata   = lv_combined_xml
                             iv_group_name = is_registry-GroupName ).
 
@@ -397,5 +410,63 @@ CLASS zcl_version_generator IMPLEMENTATION.
 
   ENDMETHOD.
 
-ENDCLASS.
 
+ METHOD xml_to_gzip.
+
+    DATA lv_raw TYPE xstring.
+
+    TRY.
+        lv_raw = cl_abap_codepage=>convert_to(
+                    source   = iv_xml
+                    codepage = 'UTF-8' ).
+
+      CATCH cx_parameter_invalid_range
+            cx_sy_codepage_converter_init
+            cx_sy_conversion_codepage.
+
+        zcx_gsu26gp9=>raise_gzip_failed(
+          iv_direction = |XML to gzip|
+          iv_context   = |gzip fail|
+        ).
+
+    ENDTRY.
+
+    cl_abap_gzip=>compress_binary(
+      EXPORTING
+        raw_in = lv_raw
+      IMPORTING
+        gzip_out = rv_gzip ).
+
+  ENDMETHOD.
+
+
+  METHOD gzip_to_xml.
+
+    DATA lv_raw TYPE xstring.
+
+    cl_abap_gzip=>decompress_binary(
+      EXPORTING
+        gzip_in = iv_gzip
+      IMPORTING
+        raw_out = lv_raw ).
+
+    TRY.
+
+        rv_xml = cl_abap_codepage=>convert_from(
+                   source   = lv_raw
+                   codepage = 'UTF-8' ).
+
+      CATCH cx_parameter_invalid_range
+            cx_sy_codepage_converter_init
+            cx_sy_conversion_codepage.
+
+          zcx_gsu26gp9=>raise_gzip_failed(
+          iv_direction = |Gzip to XML|
+          iv_context   = |Gzip fail|
+        ).
+
+
+    ENDTRY.
+
+  ENDMETHOD.
+ENDCLASS.

@@ -32,7 +32,8 @@ CLASS lhc_detail DEFINITION INHERITING FROM cl_abap_behavior_handler.
       IMPORTING keys FOR ACTION Detail~getNodeTree RESULT result.
     METHODS compareNodeTree FOR MODIFY
       IMPORTING keys FOR ACTION Detail~compareNodeTree RESULT result.
-
+    METHODS sendEmail FOR MODIFY
+      IMPORTING keys FOR ACTION Detail~sendEmail RESULT result.
 
 ENDCLASS.
 
@@ -42,7 +43,7 @@ CLASS lhc_detail IMPLEMENTATION.
 *  ENDMETHOD.
 
   METHOD getParseMetadata.
-  DATA lt_logs TYPE ztlogtask.
+    DATA lt_logs TYPE ztlogtask.
 
     " static action -> đọc theo %param-detailid, không còn %tky đầu vào
     READ ENTITIES OF zi_registry IN LOCAL MODE
@@ -57,14 +58,14 @@ CLASS lhc_detail IMPLEMENTATION.
       CHECK sy-subrc = 0.
 
       TRY.
-          DATA(lv_metadata_xml) = zcl_gzip_helper=>gzip_to_xml( iv_gzip = <ls_detail>-metadataxml ).
+          DATA(lv_metadata_xml) = zcl_version_generator=>gzip_to_xml( iv_gzip = <ls_detail>-metadataxml ).
           APPEND VALUE #(
                           %cid   = <ls_req_key>-%cid
                          %param = VALUE #(
                              DetailId    = <ls_detail>-DetailId
                              MetadataXml = lv_metadata_xml
                       ) ) TO result.
-        CATCH zcx_gsu26gp9.
+        CATCH zcx_gsu26gp9 INTO DATA(lo_parse_meta_ex).
           APPEND VALUE #( %cid = <ls_req_key>-%cid ) TO failed-registry.
 
           zcl_log_registry=>clear_log_tasks( ).
@@ -73,7 +74,7 @@ CLASS lhc_detail IMPLEMENTATION.
             object_id_type = zcl_log_registry=>gc_detail_type
             action_type    = zcl_log_registry=>gc_action_view
             log_result     = zcl_log_registry=>gc_result_fail
-            remarks        = |GET Detail { <ls_detail>-DetailId } fail|
+            remarks        = |GET Detail { <ls_detail>-DetailId } fail: { lo_parse_meta_ex->get_text( ) }|
           ) TO lt_logs.
           zcl_log_registry=>write_log_fail( lt_logs ).
       ENDTRY.
@@ -84,10 +85,10 @@ CLASS lhc_detail IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD getNodeTree.
-      DATA lt_logs TYPE ztlogtask.
+    DATA lt_logs TYPE ztlogtask.
 
     " static action -> đọc theo %param-detailid, không còn %tky đầu vào
-     READ ENTITIES OF zi_registry IN LOCAL MODE
+    READ ENTITIES OF zi_registry IN LOCAL MODE
       ENTITY Detail
       FIELDS ( DetailId MetadataXml )
       WITH VALUE #( FOR ls_key IN keys ( DetailId = ls_key-%param-detailid ) )
@@ -98,9 +99,9 @@ CLASS lhc_detail IMPLEMENTATION.
         ASSIGNING FIELD-SYMBOL(<ls_req_key>).
       CHECK sy-subrc = 0.
       TRY.
-          DATA(lv_metadata_xml) = zcl_gzip_helper=>gzip_to_xml( iv_gzip = <ls_detail>-metadataxml ).
+          DATA(lv_metadata_xml) = zcl_version_generator=>gzip_to_xml( iv_gzip = <ls_detail>-metadataxml ).
           DATA(node_tree) = zcl_node_parser=>parse(
-                              iv_xml           = lv_metadata_xml
+                              iv_xml       = lv_metadata_xml
                               iv_detail_id = <ls_detail>-DetailId
                             ).
 
@@ -109,35 +110,30 @@ CLASS lhc_detail IMPLEMENTATION.
                          %param = VALUE #(
                             nodetree = node_tree-nodes
                       ) ) TO result.
-        CATCH zcx_gsu26gp9.
-        APPEND VALUE #(
-                 %cid   = <ls_req_key>-%cid )
-                TO failed-registry.
+        CATCH zcx_gsu26gp9 INTO DATA(lo_node_tree_ex).
+          APPEND VALUE #( %cid = <ls_req_key>-%cid ) TO failed-registry.
 
-              " ── Fail log: a buffered success entry for this key (if any
-              "    was registered upstream) must not survive a failed action,
-              " ── so the whole buffer is dropped before writing the fail log. ──
-              zcl_log_registry=>clear_log_tasks( ).
-              APPEND VALUE #(
-                object_id    = <ls_detail>-DetailId
-                object_id_type = zcl_log_registry=>gc_detail_type
-                action_type = zcl_log_registry=>gc_action_view
-                log_result  = zcl_log_registry=>gc_result_fail
-                remarks     = |Parse metadata failed |
-              ) TO lt_logs.
-              zcl_log_registry=>write_log_fail( lt_logs ).
+          " ── Fail log: a buffered success entry for this key (if any
+          "    was registered upstream) must not survive a failed action,
+          " ── so the whole buffer is dropped before writing the fail log. ──
+          zcl_log_registry=>clear_log_tasks( ).
+          APPEND VALUE #(
+            object_id      = <ls_detail>-DetailId
+            object_id_type = zcl_log_registry=>gc_detail_type
+            action_type    = zcl_log_registry=>gc_action_view
+            log_result     = zcl_log_registry=>gc_result_fail
+            remarks        = |Parse metadata failed: { lo_node_tree_ex->get_text( ) }|
+          ) TO lt_logs.
+          zcl_log_registry=>write_log_fail( lt_logs ).
       ENDTRY.
-
-
-
     ENDLOOP.
   ENDMETHOD.
 
   METHOD compareNodeTree.
     DATA lt_logs TYPE ztlogtask.
-   DATA lt_base_keys TYPE TABLE FOR READ IMPORT zi_registry\\Detail.
+    DATA lt_base_keys TYPE TABLE FOR READ IMPORT zi_registry\\Detail.
     LOOP AT keys INTO DATA(ls_base_key).
-      APPEND VALUE #( DetailId = ls_base_key-%param-base_detail_id ) TO lt_base_keys.
+      APPEND VALUE #( DetailId = ls_base_key-%param-BaseDetailId ) TO lt_base_keys.
     ENDLOOP.
 
     READ ENTITIES OF zi_registry IN LOCAL MODE
@@ -150,7 +146,7 @@ CLASS lhc_detail IMPLEMENTATION.
     "    via the action parameter (keys-%param-compare_detail_id) ──
     DATA lt_compare_keys TYPE TABLE FOR READ IMPORT zi_registry\\Detail.
     LOOP AT keys INTO DATA(ls_compare_key).
-      APPEND VALUE #( DetailId = ls_compare_key-%param-compare_detail_id ) TO lt_compare_keys.
+      APPEND VALUE #( DetailId = ls_compare_key-%param-CompareDetailId ) TO lt_compare_keys.
     ENDLOOP.
 
     READ ENTITIES OF zi_registry IN LOCAL MODE
@@ -161,16 +157,17 @@ CLASS lhc_detail IMPLEMENTATION.
 
     LOOP AT keys INTO DATA(ls_key).
 
-      DATA(lv_base_detail_id) = ls_key-%param-base_detail_id.
-      DATA(lv_compare_detail_id) = ls_key-%param-compare_detail_id.
+      DATA(lv_base_detail_id) = ls_key-%param-BaseDetailId.
+      DATA(lv_compare_detail_id) = ls_key-%param-CompareDetailId.
       ASSIGN lt_base_detail[ KEY entity COMPONENTS DetailId = lv_base_detail_id ] TO FIELD-SYMBOL(<ls_base>).
       IF sy-subrc <> 0.
         APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
         APPEND VALUE #(
           %cid = ls_key-%cid
-          %msg = new_message_with_text(
-                   severity = if_abap_behv_message=>severity-error
-                   text     = 'Base Detail not found.' )
+          %msg = new_message(
+                   id       = 'ZMG_GSU26GSP09'
+                   number   = '117'
+                   severity = if_abap_behv_message=>severity-error )
         ) TO reported-detail.
         CONTINUE.
       ENDIF.
@@ -180,9 +177,11 @@ CLASS lhc_detail IMPLEMENTATION.
         APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
         APPEND VALUE #(
           %cid = ls_key-%cid
-          %msg = new_message_with_text(
-                   severity = if_abap_behv_message=>severity-error
-                   text     = |Compare Detail { lv_compare_detail_id } not found.| )
+          %msg = new_message(
+                   id       = 'ZMG_GSU26GSP09'
+                   number   = '118'
+                   v1       = CONV symsgv( lv_compare_detail_id )
+                   severity = if_abap_behv_message=>severity-error )
         ) TO reported-detail.
 
         zcl_log_registry=>clear_log_tasks( ).
@@ -204,9 +203,10 @@ CLASS lhc_detail IMPLEMENTATION.
         APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
         APPEND VALUE #(
           %cid = ls_key-%cid
-          %msg = new_message_with_text(
-                   severity = if_abap_behv_message=>severity-error
-                   text     = 'Both Details must share the same GroupId and ServiceDefId to be compared.' )
+          %msg = new_message(
+                   id       = 'ZMG_GSU26GSP09'
+                   number   = '119'
+                   severity = if_abap_behv_message=>severity-error )
         ) TO reported-detail.
 
         zcl_log_registry=>clear_log_tasks( ).
@@ -223,8 +223,8 @@ CLASS lhc_detail IMPLEMENTATION.
 
       " ── STEP 4: decode both metadata XMLs — same logic as getParseMetadata ──
       TRY.
-          DATA(lv_base_xml)    = zcl_gzip_helper=>gzip_to_xml( iv_gzip = <ls_base>-metadataxml ).
-          DATA(lv_compare_xml) = zcl_gzip_helper=>gzip_to_xml( iv_gzip = <ls_compare>-metadataxml ).
+          DATA(lv_base_xml)    = zcl_version_generator=>gzip_to_xml( iv_gzip = <ls_base>-metadataxml ).
+          DATA(lv_compare_xml) = zcl_version_generator=>gzip_to_xml( iv_gzip = <ls_compare>-metadataxml ).
 
         CATCH zcx_gsu26gp9 INTO DATA(lo_decode_ex).
           APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
@@ -232,7 +232,7 @@ CLASS lhc_detail IMPLEMENTATION.
             %cid = ls_key-%cid
             %msg = new_message_with_text(
                      severity = if_abap_behv_message=>severity-error
-                     text     = lo_decode_ex->mv_detail )
+                     text     = lo_decode_ex->get_text( ) )
           ) TO reported-detail.
 
           zcl_log_registry=>clear_log_tasks( ).
@@ -241,36 +241,29 @@ CLASS lhc_detail IMPLEMENTATION.
             object_id_type = zcl_log_registry=>gc_detail_type
             action_type    = zcl_log_registry=>gc_action_view
             log_result     = zcl_log_registry=>gc_result_fail
-            remarks        = |Compare Detail { <ls_base>-DetailId } fail: metadata decode error: { lo_decode_ex->mv_detail }|
+            remarks        = |Compare Detail { <ls_base>-DetailId } fail: metadata decode error: { lo_decode_ex->get_text( ) }|
           ) TO lt_logs.
           zcl_log_registry=>write_log_fail( lt_logs ).
           CONTINUE.
       ENDTRY.
-
 
       " ── STEP 5: Parse node ──
       TRY.
-        DATA(lt_node_tree_base) = zcl_node_parser=>parse(
-
-                              iv_xml           = lv_base_xml
-
-                              iv_detail_id = <ls_base>-DetailId
-
-                            ).
-        DATA(lt_node_tree_compare) = zcl_node_parser=>parse(
-
-                              iv_xml           = lv_compare_xml
-
-                              iv_detail_id = <ls_compare>-DetailId
-
-                            ).
-      CATCH zcx_gsu26gp9.
-       APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
+          DATA(lt_node_tree_base) = zcl_node_parser=>parse(
+                                iv_xml       = lv_base_xml
+                                iv_detail_id = <ls_base>-DetailId
+                              ).
+          DATA(lt_node_tree_compare) = zcl_node_parser=>parse(
+                                iv_xml       = lv_compare_xml
+                                iv_detail_id = <ls_compare>-DetailId
+                              ).
+        CATCH zcx_gsu26gp9 INTO DATA(lo_parse_ex).
+          APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
           APPEND VALUE #(
             %cid = ls_key-%cid
             %msg = new_message_with_text(
                      severity = if_abap_behv_message=>severity-error
-                     text     = lo_decode_ex->mv_detail )
+                     text     = lo_parse_ex->get_text( ) )
           ) TO reported-detail.
 
           zcl_log_registry=>clear_log_tasks( ).
@@ -279,25 +272,25 @@ CLASS lhc_detail IMPLEMENTATION.
             object_id_type = zcl_log_registry=>gc_detail_type
             action_type    = zcl_log_registry=>gc_action_view
             log_result     = zcl_log_registry=>gc_result_fail
-            remarks        = |Compare Detail { <ls_base>-DetailId } fail: parsenode error: { lo_decode_ex->mv_detail }|
+            remarks        = |Compare Detail { <ls_base>-DetailId } fail: parsenode error: { lo_parse_ex->get_text( ) }|
           ) TO lt_logs.
           zcl_log_registry=>write_log_fail( lt_logs ).
           CONTINUE.
       ENDTRY.
-       "STEP 6: Compare
-       TRY.
-       DATA(lo_comparator) = NEW zcl_node_tree_comparator( ).
-        DATA(ls_result)      = lo_comparator->compare(
-          it_old_nodes = lt_node_tree_base-nodes
-          it_new_nodes = lt_node_tree_compare-nodes
-        ).
-       CATCH zcx_gsu26gp9.
-       APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
+
+      "STEP 6: Compare
+      TRY.
+          DATA(ls_result) = zcl_compare_engine=>compare_nodes(
+            it_old_nodes = lt_node_tree_base-nodes
+            it_new_nodes = lt_node_tree_compare-nodes
+          ).
+        CATCH zcx_gsu26gp9 INTO DATA(lo_compare_ex).
+          APPEND VALUE #( %cid = ls_key-%cid ) TO failed-detail.
           APPEND VALUE #(
             %cid = ls_key-%cid
             %msg = new_message_with_text(
                      severity = if_abap_behv_message=>severity-error
-                     text     = lo_decode_ex->mv_detail )
+                     text     = lo_compare_ex->get_text( ) )
           ) TO reported-detail.
 
           zcl_log_registry=>clear_log_tasks( ).
@@ -306,11 +299,11 @@ CLASS lhc_detail IMPLEMENTATION.
             object_id_type = zcl_log_registry=>gc_detail_type
             action_type    = zcl_log_registry=>gc_action_view
             log_result     = zcl_log_registry=>gc_result_fail
-            remarks        = |Compare Detail { <ls_base>-DetailId } fail: compare  error: { lo_decode_ex->mv_detail }|
+            remarks        = |Compare Detail { <ls_base>-DetailId } fail: compare error: { lo_compare_ex->get_text( ) }|
           ) TO lt_logs.
           zcl_log_registry=>write_log_fail( lt_logs ).
           CONTINUE.
-       ENDTRY.
+      ENDTRY.
 
       APPEND VALUE #(
         %cid   = ls_key-%cid
@@ -331,6 +324,79 @@ CLASS lhc_detail IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
+  METHOD sendEmail.
+
+    " ── 1. Đọc parameter đầu vào từ Request ───────────────────
+    READ TABLE keys INTO DATA(ls_key) INDEX 1.
+    IF sy-subrc <> 0. RETURN. ENDIF.
+
+    DATA(lv_param) = ls_key-%param.
+
+    " ── 2. Validate đầu vào bắt buộc ────────────────────────────
+    IF lv_param-HtmlContent IS INITIAL.
+      DATA lv_html_err_msg TYPE string.
+      MESSAGE e002(zmg_gsu26gsp09) WITH 'HtmlContent' INTO lv_html_err_msg.
+      APPEND VALUE #(
+        %cid   = ls_key-%cid
+        %param = VALUE ZI_EMAIL_SEND_RESULT(
+          success = abap_false
+          message = lv_html_err_msg )
+      ) TO result.
+      RETURN.
+    ENDIF.
+
+    IF lv_param-Recipients IS INITIAL.
+      DATA lv_recip_err_msg TYPE string.
+      MESSAGE e002(zmg_gsu26gsp09) WITH 'Recipients' INTO lv_recip_err_msg.
+      APPEND VALUE #(
+        %cid   = ls_key-%cid
+        %param = VALUE ZI_EMAIL_SEND_RESULT(
+          success = abap_false
+          message = lv_recip_err_msg )
+      ) TO result.
+      RETURN.
+    ENDIF.
+
+    " ── 3. Xác định subject ─────────────────────────────────────
+    DATA(lv_subject) = COND string(
+      WHEN lv_param-Subject IS NOT INITIAL
+      THEN lv_param-Subject
+      ELSE |OData Metadata Compare Report - | &&
+           |{ sy-datum+6(2) }/{ sy-datum+4(2) }/{ sy-datum(4) } | &&
+           |{ sy-uzeit(2) }:{ sy-uzeit+2(2) }:{ sy-uzeit+4(2) }| ).
+
+    " ── 4. Gửi email qua SendGrid ────────────────────────────────
+    DATA(ls_send) = zcl_email_helper_gp9=>send_via_sendgrid(
+      iv_html       = lv_param-HtmlContent
+      iv_recipients = lv_param-Recipients
+      iv_subject    = lv_subject ).
+
+    " ── 5. Build chi tiết per-recipient thành text ──────────────
+    DATA lv_recip_detail TYPE string.
+    LOOP AT ls_send-recipients INTO DATA(ls_recip).
+      IF lv_recip_detail IS NOT INITIAL.
+        lv_recip_detail = lv_recip_detail && ` | `.
+      ENDIF.
+      lv_recip_detail = lv_recip_detail &&
+        ls_recip-email && `: ` && ls_recip-status.
+    ENDLOOP.
+
+    IF strlen( lv_recip_detail ) > 1000.
+      lv_recip_detail = lv_recip_detail(997) && `...`.
+    ENDIF.
+
+    " ── 6. Trả kết quả hiển thị về OData Response ───────────────
+    APPEND VALUE #(
+      %cid   = ls_key-%cid
+      %param = VALUE ZI_EMAIL_SEND_RESULT(
+        success          = ls_send-success
+        message          = ls_send-message
+        failedrecip     = ls_send-failed_recip
+        recipientdetail = lv_recip_detail )
+    ) TO result.
+
+  ENDMETHOD.
+
 ENDCLASS.
 
 CLASS lhc_version DEFINITION INHERITING FROM cl_abap_behavior_handler.
@@ -338,8 +404,6 @@ CLASS lhc_version DEFINITION INHERITING FROM cl_abap_behavior_handler.
   PRIVATE SECTION.
 
 
-    METHODS generateDetail FOR MODIFY
-      IMPORTING keys FOR ACTION Version~generateDetail RESULT result.
     METHODS get_global_authorizations FOR GLOBAL AUTHORIZATION
       IMPORTING REQUEST requested_authorizations FOR Version RESULT result.
     METHODS compareVersion FOR MODIFY
@@ -349,176 +413,45 @@ ENDCLASS.
 
 CLASS lhc_version IMPLEMENTATION.
 
-  METHOD generateDetail.
-    DATA: lv_version_no TYPE numc4.
-    DATA lt_logs TYPE ztlogtask.
-
-    READ ENTITIES OF zi_registry IN LOCAL MODE
-        ENTITY Registry
-        ALL FIELDS
-        WITH CORRESPONDING #( keys )
-        RESULT DATA(lt_registry)
-        FAILED DATA(lt_registry_f)
-        REPORTED DATA(lt_registry_r).
-    READ ENTITIES OF zi_registry IN LOCAL MODE
-        ENTITY Registry BY \_Version
-        FIELDS ( VersionNo LatestVersion GroupHash Status GroupId )
-        WITH CORRESPONDING #( keys )
-        RESULT DATA(lt_version).
-
-    DELETE lt_version WHERE LatestVersion <> abap_true.
-    DATA(lv_initial_version) = xsdbool( lt_version IS INITIAL ).
-
-    "get metadata V2
-    ASSIGN lt_registry[ 1 ] TO FIELD-SYMBOL(<ls_registry>).
-    CASE <ls_registry>-GroupType.
-      WHEN '001'.
-        " STEP 1: get metadata V2
-        TRY.
-            DATA(lv_metadata_v2) = zcl_gp9_metadata_provider=>fetch_metadata_xml_v2( iv_service_name = lt_registry[ 1 ]-groupname
-                                                                  iv_version   = lt_registry[ 1 ]-versionno ).
-            " STEP 2 : generate hash
-            DATA(lv_service_hash) = zcl_gp9_metadata_provider=>calculate_hash(
-                                      iv_metadata  = lv_metadata_v2
-                                      iv_group_name = <ls_registry>-GroupName
-                                    ).
-
-            DATA(lv_metadata_base64) = zcl_base64_helper=>xml_to_base64( iv_xml =  lv_metadata_v2 ).
-            zcl_xml_parser=>parse_metadata(
-              EXPORTING
-                iv_xml    = lv_metadata_v2
-              RECEIVING
-                rs_result = DATA(ls_overall_stat)
-            ).
-
-            MODIFY ENTITIES OF zi_registry IN LOCAL MODE
-            ENTITY Version
-            CREATE BY \_Detail
-            FIELDS ( ServiceDefId ServiceHash MetadataXml )
-            WITH VALUE #(
-              (
-                %tky = lt_version[ 1 ]-%tky
-
-                 %target = VALUE #(
-                  (
-                     %cid = 'DET1'
-                    ServiceDefId =  lt_registry[ 1 ]-GroupName
-                    ServiceHash  = lv_service_hash
-                    MetadataXml  = lv_metadata_base64
-                  )
-                )
-              )
-            )
-            MAPPED DATA(ls_mapped)
-            FAILED DATA(ls_failed)
-            REPORTED DATA(ls_reported).
-
-            IF ls_failed IS NOT INITIAL.
-              APPEND VALUE #(
-           %tky = lt_registry[ 1 ]-%tky
-           %msg = new_message_with_text(
-                                     severity = if_abap_behv_message=>severity-error
-                                     text     = 'Generate Detail fail' )
-         ) TO reported-registry.
-              APPEND VALUE #(
-                %tky = lt_registry[ 1 ]-%tky )
-                TO failed-registry.
-
-              " ── Fail log: a buffered success entry for this key (if any
-              "    was registered upstream) must not survive a failed action,
-              " ── so the whole buffer is dropped before writing the fail log. ──
-              zcl_log_registry=>clear_log_tasks( ).
-              APPEND VALUE #(
-                object_id    = lt_version[ 1 ]-VersionId
-                object_id_type = zcl_log_registry=>gc_version_type
-                action_type = zcl_log_registry=>gc_action_create_version
-                log_result  = zcl_log_registry=>gc_result_fail
-                remarks     = |Generate Detail for group { <ls_registry>-GroupName } version { lt_version[ 1 ]-VersionNo } fail|
-              ) TO lt_logs.
-              zcl_log_registry=>write_log_fail( lt_logs ).
-
-              RETURN.
-
-            ENDIF.
-          CATCH zcx_gsu26gp9 INTO DATA(lo_application_ex).
-            APPEND VALUE #(
-             %tky = lt_registry[ 1 ]-%tky
-             %msg = new_message_with_text(
-                      severity = if_abap_behv_message=>severity-error
-                      text     = lo_application_ex->mv_detail )
-           ) TO reported-registry.
-            APPEND VALUE #(
-              %tky = lt_registry[ 1 ]-%tky )
-         TO failed-registry.
-
-            " ── Fail log: same reasoning as above — drop any buffered
-            " ── success entry, then persist the failure immediately. ──
-            zcl_log_registry=>clear_log_tasks( ).
-            APPEND VALUE #(
-              object_id    = lt_version[ 1 ]-VersionId
-              object_id_type  = zcl_log_registry=>gc_version_type
-              action_type = zcl_log_registry=>gc_action_create_version
-              log_result  = zcl_log_registry=>gc_result_fail
-              remarks     = |Generate Detail for group { <ls_registry>-GroupName } fail: { lo_application_ex->mv_detail }|
-            ) TO lt_logs.
-            zcl_log_registry=>write_log_fail( lt_logs ).
-
-            RETURN.
-
-        ENDTRY.
-    ENDCASE.
-
-    READ ENTITIES OF zi_registry IN LOCAL MODE
-     ENTITY Version
-     BY \_Detail
-     ALL FIELDS
-     WITH VALUE #( ( %tky = lt_version[ 1 ]-%tky ) )
-     RESULT DATA(lt_detail_rs).
-
-    LOOP AT lt_detail_rs ASSIGNING FIELD-SYMBOL(<ls_detail_rs>).
-      APPEND VALUE #(
-        %tky   = lt_version[ 1 ]-%tky
-        %param = VALUE #(
-           VersionId     = <ls_detail_rs>-VersionId
-           GroupId       = <ls_detail_rs>-GroupId
-           ServiceDefId =  <ls_detail_rs>-ServiceDefId
-           ServiceHash  = <ls_detail_rs>-ServiceHash
-           MetadataXml  = <ls_detail_rs>-metadataXml
-     ) ) TO result.
-
-      " ── Success log: buffered only, flushed later by save_modified. ──
-      APPEND VALUE #(
-        object_id    = <ls_detail_rs>-DetailId
-        object_id_type  = zcl_log_registry=>gc_detail_type
-        action_type = zcl_log_registry=>gc_action_create_version
-        log_result  = zcl_log_registry=>gc_result_success
-        remarks     = |Generate Detail for group { <ls_registry>-GroupName } version { lt_version[ 1 ]-VersionNo } successfully!|
-      ) TO lt_logs.
-    ENDLOOP.
-
-    zcl_log_registry=>register_log( lt_logs ).
-
-  ENDMETHOD.
-
-
-
   METHOD get_global_authorizations.
   ENDMETHOD.
 
-  METHOD compareVersion.
-     LOOP AT keys INTO DATA(ls_key).
+METHOD compareVersion.
+  DATA lt_logs TYPE ztlogtask.
 
-      DATA(ls_diff) = zcl_vrs_diff_service=>compare(
-        iv_base_version = ls_key-%param-base_vrs_id
-        iv_comp_version = ls_key-%param-compare_vrs_id ).
+  LOOP AT keys INTO DATA(ls_key).
 
-      result = VALUE #( BASE result
-        ( %cid   = ls_key-%cid
-          %param = ls_diff ) ).
+    TRY.
+        DATA(ls_diff) = zcl_compare_engine=>compare_versions(
+          iv_base_version = ls_key-%param-BaseVrsId
+          iv_comp_version = ls_key-%param-CompareVrsId ).
 
-    ENDLOOP.
+        result = VALUE #( BASE result
+          ( %cid   = ls_key-%cid
+            %param = ls_diff ) ).
 
-  ENDMETHOD.
+      CATCH zcx_gsu26gp9 INTO DATA(lo_compare_ex).
+        APPEND VALUE #( %cid = ls_key-%cid ) TO failed-version.
+        APPEND VALUE #(
+          %cid = ls_key-%cid
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = lo_compare_ex->get_text( ) )
+        ) TO reported-version.
+
+        zcl_log_registry=>clear_log_tasks( ).
+        APPEND VALUE #(
+          object_id      = ls_key-%param-BaseVrsId
+          object_id_type = zcl_log_registry=>gc_registry_type
+          action_type    = zcl_log_registry=>gc_action_view
+          log_result     = zcl_log_registry=>gc_result_fail
+          remarks        = |Compare Version { ls_key-%param-BaseVrsId } vs { ls_key-%param-CompareVrsId } fail: { lo_compare_ex->get_text( ) }|
+        ) TO lt_logs.
+        zcl_log_registry=>write_log_fail( lt_logs ).
+    ENDTRY.
+
+  ENDLOOP.
+ENDMETHOD.
 
 ENDCLASS.
 
@@ -555,12 +488,13 @@ CLASS lhc_Registry DEFINITION INHERITING FROM cl_abap_behavior_handler.
            tt_failed_registry   TYPE TABLE FOR FAILED LATE zi_registry\\registry,
            tt_reported_registry TYPE TABLE FOR REPORTED LATE zi_registry\\registry.
 
-    METHODS raise_registry_error
+METHODS raise_registry_error
       IMPORTING is_registry   TYPE tt_registry
                 iv_fail_cause TYPE if_abap_behv=>t_fail_cause OPTIONAL
-                iv_msg_text   TYPE string
+                iv_msgno      TYPE symsgno
+                iv_msgv1      TYPE symsgv OPTIONAL
+                iv_msgv2      TYPE symsgv OPTIONAL
                 iv_remarks    TYPE string
-                it_elements   TYPE string_table OPTIONAL
       CHANGING  ct_failed     TYPE tt_failed_registry
                 ct_reported   TYPE tt_reported_registry
                 ct_logs       TYPE ztlogtask.
@@ -586,7 +520,7 @@ CLASS lhc_Registry IMPLEMENTATION.
         WHEN '001'.
           CHECK <ls_registry>-VersionNo IS NOT INITIAL. " structural validation handles the rest
           APPEND VALUE #(
-            object_name     = <ls_registry>-GroupName
+            service_name     = <ls_registry>-GroupName
             service_version = <ls_registry>-VersionNo )
             TO lt_v2_keys.
         WHEN '002'.
@@ -602,22 +536,28 @@ CLASS lhc_Registry IMPLEMENTATION.
     LOOP AT lt_registry ASSIGNING <ls_registry>.
       DATA(lv_description) = SWITCH string( <ls_registry>-GroupType
         WHEN '001' THEN VALUE #(
-            lt_v2_meta[ object_name   = <ls_registry>-GroupName
+            lt_v2_meta[ group_name   = <ls_registry>-GroupName
                         group_version = <ls_registry>-VersionNo ]-description
             OPTIONAL )
         WHEN '002' THEN VALUE #(
             lt_v4_meta[ group_name = <ls_registry>-GroupName ]-description
             OPTIONAL ) ).
 
+       DATA(lv_namespace) = SWITCH string( <ls_registry>-GroupType
+        WHEN '001' THEN VALUE #(
+            lt_v2_meta[ group_name   = <ls_registry>-GroupName
+                        group_version = <ls_registry>-VersionNo ]-namespace
+            OPTIONAL ) ).
       APPEND VALUE #(
          %tky        = <ls_registry>-%tky
          Description = lv_description
+         Namespace   = lv_namespace
          Status      = 'P'
         ) TO lt_update.
     ENDLOOP.
     MODIFY ENTITIES OF zi_registry IN LOCAL MODE
   ENTITY Registry
-  UPDATE FIELDS ( Description Status )
+  UPDATE FIELDS ( Description Status Namespace )
   WITH lt_update
   REPORTED DATA(ls_rep_dummy)
   MAPPED DATA(ls_rs)
@@ -653,12 +593,12 @@ CLASS lhc_Registry IMPLEMENTATION.
         WHEN '001'.
           IF <ls_registry>-VersionNo IS INITIAL.
             raise_registry_error(
-            EXPORTING
-              is_registry = <ls_registry>
-              iv_msg_text = 'VersionNo is required for OData V2 service type 001.'
-              iv_remarks  = |Register { <ls_registry>-GroupName } fail: VersionNo is required for OData V2 service type 001.|
-              it_elements = VALUE #( ( `VersionNo` ) )
-              CHANGING  ct_failed = failed-registry ct_reported = reported-registry ct_logs = lt_logs ).
+              EXPORTING
+                is_registry = <ls_registry>
+                iv_msgno    = '111'
+                iv_msgv1 = CONV symsgv( <ls_registry>-GroupName )
+                iv_remarks  = |Register { <ls_registry>-GroupName } fail: VersionNo is required for OData V2 service type 001.|
+              CHANGING ct_failed = failed-registry ct_reported = reported-registry ct_logs = lt_logs ).
           ENDIF.
 
         WHEN '002'.
@@ -667,10 +607,10 @@ CLASS lhc_Registry IMPLEMENTATION.
         WHEN OTHERS.
           raise_registry_error(
             EXPORTING
-            is_registry = <ls_registry>
-            iv_msg_text = |Unsupported service type { <ls_registry>-GroupType }. Use 001 for OData V2 or 002 for OData V4.|
-            iv_remarks  = |Register { <ls_registry>-GroupName } fail: unsupported service type { <ls_registry>-GroupType }.|
-            it_elements = VALUE #( ( `GroupType` ) )
+              is_registry = <ls_registry>
+              iv_msgno    = '112'
+              iv_msgv1 = CONV symsgv( <ls_registry>-GroupName )
+              iv_remarks  = |Register { <ls_registry>-GroupName } fail: unsupported service type { <ls_registry>-GroupType }.|
             CHANGING ct_failed = failed-registry ct_reported = reported-registry ct_logs = lt_logs ).
       ENDCASE.
     ENDLOOP.
@@ -693,7 +633,7 @@ CLASS lhc_Registry IMPLEMENTATION.
       CASE <ls_registry>-GroupType.
         WHEN '001'.
           CHECK <ls_registry>-VersionNo IS NOT INITIAL.
-          APPEND VALUE #( object_name = <ls_registry>-GroupName service_version = <ls_registry>-VersionNo ) TO lt_v2_keys.
+          APPEND VALUE #( service_name = <ls_registry>-GroupName service_version = <ls_registry>-VersionNo ) TO lt_v2_keys.
         WHEN '002'.
           APPEND VALUE #( group_name = <ls_registry>-GroupName ) TO lt_v4_keys.
       ENDCASE.
@@ -712,11 +652,12 @@ CLASS lhc_Registry IMPLEMENTATION.
                   it_hits         = lt_v2_dupes ) = abap_true.
 
           raise_registry_error(
-          EXPORTING
-            is_registry = <ls_registry>
-            iv_msg_text = |OData V2 service { <ls_registry>-GroupName } version { <ls_registry>-VersionNo } already exists with a non-active status.|
-            iv_remarks  = |Register { <ls_registry>-GroupName } fail: OData V2 version { <ls_registry>-VersionNo } already exists with a non-active status.|
-            it_elements = VALUE #( ( `GroupName` ) ( `VersionNo` ) )
+            EXPORTING
+              is_registry = <ls_registry>
+              iv_msgno    = '113'
+              iv_msgv1 = CONV symsgv( <ls_registry>-GroupName )
+              iv_msgv2 = CONV symsgv( <ls_registry>-VersionNo )
+              iv_remarks  = |Register { <ls_registry>-GroupName } fail: OData V2 version { <ls_registry>-VersionNo } already exists with a non-active status.|
             CHANGING ct_failed = failed-registry ct_reported = reported-registry ct_logs = lt_logs ).
 
         WHEN '002'.
@@ -724,12 +665,12 @@ CLASS lhc_Registry IMPLEMENTATION.
                   iv_service_name = <ls_registry>-GroupName
                   it_hits         = lt_v4_dupes ) = abap_true.
 
-          raise_registry_error(
-          EXPORTING
-            is_registry = <ls_registry>
-            iv_msg_text = |OData V4 group ID { <ls_registry>-GroupName } already exists with a non-active status.|
-            iv_remarks  = |Register { <ls_registry>-GroupName } fail: OData V4 group already exists with a non-active status.|
-            it_elements = VALUE #( ( `GroupName` ) )
+            raise_registry_error(
+            EXPORTING
+              is_registry = <ls_registry>
+              iv_msgno    = '114'
+              iv_msgv1 = CONV symsgv( <ls_registry>-GroupName )
+              iv_remarks  = |Register { <ls_registry>-GroupName } fail: OData V4 group already exists with a non-active status.|
             CHANGING ct_failed = failed-registry ct_reported = reported-registry ct_logs = lt_logs ).
       ENDCASE.
     ENDLOOP.
@@ -752,7 +693,7 @@ CLASS lhc_Registry IMPLEMENTATION.
       CASE <ls_registry>-GroupType.
         WHEN '001'.
           CHECK <ls_registry>-VersionNo IS NOT INITIAL.
-          APPEND VALUE #( object_name = <ls_registry>-GroupName service_version = <ls_registry>-VersionNo ) TO lt_v2_keys.
+          APPEND VALUE #( service_name = <ls_registry>-GroupName service_version = <ls_registry>-VersionNo ) TO lt_v2_keys.
         WHEN '002'.
           APPEND VALUE #( group_name = <ls_registry>-GroupName ) TO lt_v4_keys.
       ENDCASE.
@@ -770,12 +711,13 @@ CLASS lhc_Registry IMPLEMENTATION.
                   iv_version_no   = <ls_registry>-VersionNo
                   it_hits         = lt_v2_hits ) = abap_false.
 
-          raise_registry_error(
-          EXPORTING
-            is_registry = <ls_registry>
-            iv_msg_text = |404: OData V2 object { <ls_registry>-GroupName } version { <ls_registry>-VersionNo } was not found in /IWFND/I_MED_SRH.|
-            iv_remarks  = |Register { <ls_registry>-GroupName } fail: 404 OData V2 object version { <ls_registry>-VersionNo } not found in /IWFND/I_MED_SRH.|
-            it_elements = VALUE #( ( `GroupName` ) ( `VersionNo` ) )
+         raise_registry_error(
+            EXPORTING
+              is_registry = <ls_registry>
+              iv_msgno    = '115'
+              iv_msgv1 = CONV symsgv( <ls_registry>-GroupName )
+              iv_msgv2 = CONV symsgv( <ls_registry>-VersionNo )
+              iv_remarks  = |Register { <ls_registry>-GroupName } fail: 404 OData V2 object version { <ls_registry>-VersionNo } not found in /IWFND/I_MED_SRH.|
             CHANGING ct_failed = failed-registry ct_reported = reported-registry ct_logs = lt_logs ).
 
         WHEN '002'.
@@ -783,13 +725,13 @@ CLASS lhc_Registry IMPLEMENTATION.
                   iv_service_name = <ls_registry>-GroupName
                   it_hits         = lt_v4_hits ) = abap_false.
 
-          raise_registry_error(
-          EXPORTING
-            is_registry = <ls_registry>
-            iv_fail_cause = if_abap_behv=>cause-not_found
-            iv_msg_text = |404: OData V4 group ID { <ls_registry>-GroupName } was not found in /IWFND/C_V4_MSGR.|
-            iv_remarks  = |Register { <ls_registry>-GroupName } fail: 404 OData V4 group not found in /IWFND/C_V4_MSGR.|
-            it_elements = VALUE #( ( `GroupName` ) )
+           raise_registry_error(
+            EXPORTING
+              is_registry   = <ls_registry>
+              iv_fail_cause = if_abap_behv=>cause-not_found
+              iv_msgno      = '116'
+              iv_msgv1 = CONV symsgv( <ls_registry>-GroupName )
+              iv_remarks    = |Register { <ls_registry>-GroupName } fail: 404 OData V4 group not found in /IWFND/C_V4_MSGR.|
             CHANGING ct_failed = failed-registry ct_reported = reported-registry ct_logs = lt_logs ).
       ENDCASE.
     ENDLOOP.
@@ -802,14 +744,17 @@ CLASS lhc_Registry IMPLEMENTATION.
       %tky        = is_registry-%tky
       %fail-cause = COND #( WHEN iv_fail_cause IS INITIAL
                              THEN if_abap_behv=>cause-not_found
-                             ELSE if_abap_behv=>cause-unspecific ) )
+                             ELSE iv_fail_cause ) )
       TO ct_failed.
 
     DATA(ls_reported) = VALUE ty_reported_registry(
       %tky = is_registry-%tky
-      %msg = new_message_with_text(
-               severity = if_abap_behv_message=>severity-error
-               text     = iv_msg_text ) ).
+      %msg = new_message(
+               id       = 'ZMG_GSU26GSP09'
+               number   = iv_msgno
+               v1       = iv_msgv1
+               v2       = iv_msgv2
+               severity = if_abap_behv_message=>severity-error ) ).
     APPEND ls_reported TO ct_reported.
 
     zcl_log_registry=>clear_log_tasks( ).
@@ -836,7 +781,7 @@ CLASS lhc_Registry IMPLEMENTATION.
             %tky = key-%tky
             %msg = new_message_with_text(
                      severity = if_abap_behv_message=>severity-error
-                     text     = lo_application_ex->mv_detail )
+                     text     = lo_application_ex->get_text( ) )
           ) TO reported-registry.
           APPEND VALUE #(
             %tky = key-%tky )
@@ -845,7 +790,7 @@ CLASS lhc_Registry IMPLEMENTATION.
               object_id_type  = zcl_log_registry=>gc_registry_type
               action_type = zcl_log_registry=>gc_action_create_version
               log_result  = zcl_log_registry=>gc_result_fail
-            remarks = |Create Version for { key-GroupId } fail: { lo_application_ex->mv_detail }| ) TO lt_logs.
+            remarks = |Create Version for { key-GroupId } fail: { lo_application_ex->get_text( ) }| ) TO lt_logs.
         ENDLOOP.
 
         " ── Fail log: drop any buffered success entries for these keys first. ──
@@ -935,13 +880,13 @@ CLASS lhc_Registry IMPLEMENTATION.
             %tky = <ls_registry>-%tky
             %msg = new_message_with_text(
                      severity = if_abap_behv_message=>severity-error
-                     text     = lo_application_ex->mv_detail )
+                     text     = lo_application_ex->get_text( ) )
           ) TO reported-registry.
           APPEND  VALUE #( object_id    = <ls_registry>-GroupId
                 object_id_type  = zcl_log_registry=>gc_registry_type
                 action_type = zcl_log_registry=>gc_action_update
                 log_result  = zcl_log_registry=>gc_result_fail
-              remarks = |Update Status for {  <ls_registry>-GroupId } fail: { lo_application_ex->mv_detail }| ) TO lt_logs.
+              remarks = |Update Status for {  <ls_registry>-GroupId } fail: { lo_application_ex->get_text( ) }| ) TO lt_logs.
           zcl_log_registry=>clear_log_tasks( ).
           zcl_log_registry=>write_log_fail( lt_logs ).
       ENDTRY.

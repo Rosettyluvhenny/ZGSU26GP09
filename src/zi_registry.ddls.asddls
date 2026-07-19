@@ -27,6 +27,7 @@ define root view entity ZI_REGISTRY as select from zgp9_registry
     @Semantics.systemDateTime.lastChangedAt: true
     total_last_change_at as TotalLastChangeAt,
     description as Description,
+    namespace as Namespace,
     _Status,
     _GroupType,
     _Version,

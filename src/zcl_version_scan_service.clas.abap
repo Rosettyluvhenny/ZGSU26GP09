@@ -14,7 +14,7 @@ CLASS zcl_version_scan_service DEFINITION
     CONSTANTS:
       gc_job_status_running   TYPE zgp9_scan_job-status VALUE 'R',
       gc_job_status_completed TYPE zgp9_scan_job-status VALUE 'C',
-      gc_job_status_error     TYPE zgp9_scan_job-status VALUE 'E'.
+      gc_job_status_error     TYPE zgp9_scan_job-status VALUE 'F'.
 
     TYPES:
       BEGIN OF ty_registry,
@@ -120,7 +120,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
       CASE ls_registry-GroupType.
         WHEN gc_group_type_v2.
           APPEND VALUE #(
-            object_name     = ls_registry-GroupName
+            service_name     = ls_registry-GroupName
             service_version = ls_registry-VersionNo
           ) TO lt_v2_keys.
         WHEN gc_group_type_v4.
@@ -192,6 +192,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
         action_type    = zcl_log_registry=>gc_action_unpublish
         log_result     = zcl_log_registry=>gc_result_fail
         remarks        = |Unpublish for { ls_unpub_src-GroupName } fail: MODIFY rejected the status update|
+        job_id        = gv_scan_job_id
       ) TO gt_logs.
     ENDLOOP.
 
@@ -208,6 +209,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
           action_type    = zcl_log_registry=>gc_action_unpublish
           log_result     = zcl_log_registry=>gc_result_fail
           remarks        = |Unpublish for { ls_unpub_uncertain-GroupName } fail: COMMIT ENTITIES failed|
+           job_id        = gv_scan_job_id
         ) TO gt_logs.
       ENDLOOP.
 
@@ -223,6 +225,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
           action_type    = zcl_log_registry=>gc_action_unpublish
           log_result     = zcl_log_registry=>gc_result_success
           remarks        = |Unpublish for { ls_unpub_success-GroupName } successfully: service not found on gateway, status set to 'U'|
+           job_id        = gv_scan_job_id
         ) TO gt_logs.
       ENDLOOP.
     ENDIF.
@@ -272,6 +275,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
               action_type    = zcl_log_registry=>gc_action_create_version
               log_result     = zcl_log_registry=>gc_result_fail
               remarks        = |Generate Version for { ls_gen-GroupName } fail: persist reported a failed entity|
+               job_id        = gv_scan_job_id
             ) TO gt_logs.
             zcl_log_registry=>clear_log_tasks( ).
             zcl_log_registry=>write_log_fail( gt_logs ).
@@ -293,6 +297,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
               action_type    = zcl_log_registry=>gc_action_create_version
               log_result     = zcl_log_registry=>gc_result_fail
               remarks        = |Generate Version for { ls_gen-GroupName } fail: COMMIT ENTITIES failed|
+               job_id        = gv_scan_job_id
             ) TO gt_logs.
             zcl_log_registry=>clear_log_tasks( ).
             zcl_log_registry=>write_log_fail( gt_logs ).
@@ -312,6 +317,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
               action_type    = zcl_log_registry=>gc_action_create_version
               log_result     = zcl_log_registry=>gc_result_success
               remarks        = |Generate Version for { ls_gen-GroupName } successfully!|
+               job_id        = gv_scan_job_id
             ) TO gt_logs.
           ENDLOOP.
 
@@ -322,6 +328,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
               action_type    = zcl_log_registry=>gc_action_create_version
               log_result     = zcl_log_registry=>gc_result_success
               remarks        = |Generate Version for { ls_gen-GroupName } successfully!|
+             job_id        = gv_scan_job_id
             ) TO gt_logs.
           ENDIF.
 
@@ -332,6 +339,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
               action_type    = zcl_log_registry=>gc_action_create_version
               log_result     = zcl_log_registry=>gc_result_success
               remarks        = |Generate Detail{ ls_new_detail_rpt-DetailId } successfully!|
+               job_id        = gv_scan_job_id
             ) TO gt_logs.
           ENDLOOP.
 
@@ -350,6 +358,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
             action_type    = zcl_log_registry=>gc_action_create_version
             log_result     = zcl_log_registry=>gc_result_fail
             remarks        = |Generate Version for { ls_gen-GroupName } fail: { lo_application_ex->mv_detail }|
+             job_id        = gv_scan_job_id
           ) TO gt_logs.
           zcl_log_registry=>write_log_fail( gt_logs ).
           " ── Exception path — no version persisted, stays pending. ──
@@ -386,6 +395,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
         action_type    = zcl_log_registry=>gc_action_run_scan
         log_result     = zcl_log_registry=>gc_result_fail
         remarks        = |Scan Job { gv_scan_job_id } ran but header update to { iv_status } failed|
+         job_id        = gv_scan_job_id
       ) TO gt_logs.
       zcl_log_registry=>clear_log_tasks( ).
       zcl_log_registry=>write_log_fail( gt_logs ).

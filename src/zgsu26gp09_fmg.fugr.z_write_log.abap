@@ -32,7 +32,7 @@ CHECK it_logs IS NOT INITIAL.
     ls_zgp9_log-actor       = sy-uname.
     ls_zgp9_log-ip_address  = ' '.
     ls_zgp9_log-action_at   = lv_ts.
-
+    ls_zgp9_log-job_id = ls_task-job_id.
 
     APPEND ls_zgp9_log TO lt_zgp9_log.
   ENDLOOP.

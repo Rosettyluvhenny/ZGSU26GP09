@@ -7,9 +7,10 @@ CLASS zcl_registry_helper DEFINITION
     TYPES:
       " ── V2 lookup key ──────────────────────────────────────
       BEGIN OF ty_v2_key,
-        object_name     TYPE /iwfnd/med_mdl_srg_name,
+        service_name     TYPE /iwfnd/med_mdl_service_grp_id,
         service_version TYPE /iwfnd/med_mdl_version,
         description     TYPE /iwfnd/med_mdl_description,
+        namespace      TYPE /iwfnd/med_mdl_namespace,
       END OF ty_v2_key,
       tt_v2_keys TYPE STANDARD TABLE OF ty_v2_key
                       WITH DEFAULT KEY,
@@ -23,13 +24,14 @@ CLASS zcl_registry_helper DEFINITION
 
       " ── V2 enrichment result ───────────────────────────────
       BEGIN OF ty_v2_metadata,
-        object_name   TYPE /iwfnd/med_mdl_srg_name,
+        service_name   TYPE /iwfnd/med_mdl_srg_name,
         group_version TYPE /iwfnd/med_mdl_version,
         group_name    TYPE /iwfnd/med_mdl_service_grp_id,
         description   TYPE /iwfnd/med_mdl_description,
+        namespace     TYPE /iwfnd/med_mdl_namespace,
       END OF ty_v2_metadata,
       tt_v2_metadata TYPE STANDARD TABLE OF ty_v2_metadata
-                          WITH KEY object_name group_version,
+                          WITH KEY service_name group_version,
 
       " ── V4 enrichment result ───────────────────────────────
       " service_name = group_id intentionally (V4 has no separate display name)
@@ -116,17 +118,18 @@ ENDCLASS.
 CLASS zcl_registry_helper IMPLEMENTATION.
 
   METHOD fetch_v2_extra.
-    SELECT a~object_name,
-           a~service_version,
-           b~description
+    SELECT a~service_name as group_name,
+           a~service_version as group_version,
+           b~description as description,
+           a~namespace as namespace
       FROM /iwfnd/i_med_srh AS a
       INNER JOIN /iwfnd/i_med_srt AS b
           ON a~srv_identifier = b~srv_identifier
           AND b~language = @sy-langu
       FOR ALL ENTRIES IN @it_keys
-      WHERE object_name     = @it_keys-object_name
+      WHERE service_name     = @it_keys-service_name
         AND service_version = @it_keys-service_version
-      INTO TABLE @rt_result.
+     INTO CORRESPONDING FIELDS OF TABLE @rt_result.
   ENDMETHOD.
 
   METHOD fetch_v4_extra.
@@ -164,11 +167,12 @@ CLASS zcl_registry_helper IMPLEMENTATION.
 
   METHOD fetch_existing_v2.
     CHECK it_keys IS NOT INITIAL.
-    SELECT object_name,
-           service_version
+    SELECT service_name,
+           service_version,
+           namespace
       FROM /iwfnd/i_med_srh
       FOR ALL ENTRIES IN @it_keys
-      WHERE object_name     = @it_keys-object_name
+      WHERE service_name     = @it_keys-service_name
         AND service_version = @it_keys-service_version
       INTO TABLE @rt_hits.
   ENDMETHOD.
@@ -176,7 +180,7 @@ CLASS zcl_registry_helper IMPLEMENTATION.
   METHOD is_v2_found.
     rv_result = xsdbool(
       line_exists(
-        it_hits[ object_name     = iv_service_name
+        it_hits[ service_name     = iv_service_name
                  service_version = iv_version_no ] ) ).
   ENDMETHOD.
 
@@ -197,7 +201,7 @@ CLASS zcl_registry_helper IMPLEMENTATION.
 
     lt_local = VALUE #(
       FOR ls IN it_keys (
-        group_name = ls-object_name
+        group_name = ls-service_name
         version_no = ls-service_version ) ).
 
     SELECT group_name, version_no
@@ -211,7 +215,7 @@ CLASS zcl_registry_helper IMPLEMENTATION.
 
     rt_hits = VALUE #(
       FOR ls_raw IN lt_raw (
-        object_name     = ls_raw-group_name
+        service_name     = ls_raw-group_name
         service_version = ls_raw-version_no ) ).
   ENDMETHOD.
 

@@ -27,22 +27,6 @@ CLASS zcl_node_parser DEFINITION
       "               matching closing tag (or of the self-closing
       "               tag itself).
   TYPES:
-*    BEGIN OF ty_node,
-*        node_id      TYPE string,
-*        semantic_id  TYPE string,
-*        parent_id    TYPE string,
-*        node_path    TYPE string,      " positional, e.g. "0/2/1"
-*        node_type    TYPE string,      " raw tag name
-*        node_name    TYPE string,      " Name attr if present, else blank
-*        node_alias   TYPE string,      " Alias attr if present, else blank
-*        offset_start TYPE i,
-*        offset_end   TYPE i,
-*        seq          TYPE i,           " global document order
-*        depth        TYPE i,
-*        children     TYPE string_table,
-*        attributes   TYPE zdattributett,
-*      END OF ty_node,
-*      tt_node TYPE STANDARD TABLE OF ty_node WITH DEFAULT KEY,
 
       BEGIN OF ty_tree,
         nodes         TYPE zdnodetreett,
@@ -88,16 +72,6 @@ CLASS zcl_node_parser DEFINITION
                 iv_attr_name    TYPE string
       RETURNING VALUE(rv_value) TYPE string.
 
-*    CLASS-METHODS get_children
-*      IMPORTING is_tree         TYPE ty_tree
-*                iv_node_id      TYPE string
-*      RETURNING VALUE(rt_nodes) TYPE znodetreett.
-
-
-*    CLASS-METHODS render_node_json
-*      IMPORTING is_tree        TYPE ty_tree
-*                iv_node_id     TYPE string
-*      RETURNING VALUE(rv_json) TYPE string.
 
   PRIVATE SECTION.
 
@@ -169,7 +143,9 @@ CLASS zcl_node_parser DEFINITION
 ENDCLASS.
 
 
-CLASS zcl_node_parser IMPLEMENTATION.
+
+CLASS ZCL_NODE_PARSER IMPLEMENTATION.
+
 
   METHOD parse.
 
@@ -520,9 +496,6 @@ CLASS zcl_node_parser IMPLEMENTATION.
   ENDMETHOD.
 
 
-
-
-
   METHOD next_node_id.
     gv_seq = gv_seq + 1.
     rv_id = |N{ gv_seq WIDTH = 5 PAD = '0' ALIGN = RIGHT }|.
@@ -554,6 +527,4 @@ CLASS zcl_node_parser IMPLEMENTATION.
         CLEAR rv_xstr.
     ENDTRY.
   ENDMETHOD.
-
 ENDCLASS.
-

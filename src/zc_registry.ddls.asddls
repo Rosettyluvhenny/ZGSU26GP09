@@ -6,7 +6,6 @@ define root view entity ZC_REGISTRY
   provider contract transactional_query
   as projection on ZI_REGISTRY
 {
-      @Search.defaultSearchElement: true
   key GroupId,
       @Search.defaultSearchElement: true
       GroupName,
@@ -22,6 +21,7 @@ define root view entity ZC_REGISTRY
       LastChangeAt,
       TotalLastChangeAt,
       Description,
+      Namespace,
       /* Associations */
       _GroupType,
       _Status,

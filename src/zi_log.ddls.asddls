@@ -15,5 +15,6 @@ define view entity ZI_LOG
       remarks        as Remarks,
       log_result     as LogResult,
       object_id      as ObjectId,
-      object_id_type as objectIdType
+      object_id_type as objectIdType,
+      job_id as JobId
 }
