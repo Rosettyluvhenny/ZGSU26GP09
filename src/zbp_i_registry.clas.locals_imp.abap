@@ -39,9 +39,6 @@ ENDCLASS.
 
 CLASS lhc_detail IMPLEMENTATION.
 
-*  METHOD get_instance_authorizations.
-*  ENDMETHOD.
-
   METHOD getParseMetadata.
     DATA lt_logs TYPE ztlogtask.
 
@@ -188,7 +185,7 @@ CLASS lhc_detail IMPLEMENTATION.
         APPEND VALUE #(
           object_id      = <ls_base>-DetailId
           object_id_type = zcl_log_registry=>gc_detail_type
-          action_type    = zcl_log_registry=>gc_action_view
+          action_type    = zcl_log_registry=>gc_action_compare
           log_result     = zcl_log_registry=>gc_result_fail
           remarks        = |Compare Detail { <ls_base>-DetailId } fail: compare Detail { lv_compare_detail_id } not found|
         ) TO lt_logs.
@@ -213,7 +210,7 @@ CLASS lhc_detail IMPLEMENTATION.
         APPEND VALUE #(
           object_id      = <ls_base>-DetailId
           object_id_type = zcl_log_registry=>gc_detail_type
-          action_type    = zcl_log_registry=>gc_action_view
+          action_type    = zcl_log_registry=>gc_action_compare
           log_result     = zcl_log_registry=>gc_result_fail
           remarks        = |Compare Detail { <ls_base>-DetailId } fail: GroupId/ServiceDefId mismatch with { <ls_compare>-DetailId }|
         ) TO lt_logs.
@@ -239,7 +236,7 @@ CLASS lhc_detail IMPLEMENTATION.
           APPEND VALUE #(
             object_id      = <ls_base>-DetailId
             object_id_type = zcl_log_registry=>gc_detail_type
-            action_type    = zcl_log_registry=>gc_action_view
+            action_type    = zcl_log_registry=>gc_action_compare
             log_result     = zcl_log_registry=>gc_result_fail
             remarks        = |Compare Detail { <ls_base>-DetailId } fail: metadata decode error: { lo_decode_ex->get_text( ) }|
           ) TO lt_logs.
@@ -270,7 +267,7 @@ CLASS lhc_detail IMPLEMENTATION.
           APPEND VALUE #(
             object_id      = <ls_base>-DetailId
             object_id_type = zcl_log_registry=>gc_detail_type
-            action_type    = zcl_log_registry=>gc_action_view
+            action_type    = zcl_log_registry=>gc_action_compare
             log_result     = zcl_log_registry=>gc_result_fail
             remarks        = |Compare Detail { <ls_base>-DetailId } fail: parsenode error: { lo_parse_ex->get_text( ) }|
           ) TO lt_logs.
@@ -297,7 +294,7 @@ CLASS lhc_detail IMPLEMENTATION.
           APPEND VALUE #(
             object_id      = <ls_base>-DetailId
             object_id_type = zcl_log_registry=>gc_detail_type
-            action_type    = zcl_log_registry=>gc_action_view
+            action_type    = zcl_log_registry=>gc_action_compare
             log_result     = zcl_log_registry=>gc_result_fail
             remarks        = |Compare Detail { <ls_base>-DetailId } fail: compare error: { lo_compare_ex->get_text( ) }|
           ) TO lt_logs.
@@ -310,17 +307,6 @@ CLASS lhc_detail IMPLEMENTATION.
         %param = ls_result
       ) TO result.
 
-      " ── STEP 8: success log ──
-      zcl_log_registry=>clear_log_tasks( ).
-      APPEND VALUE #(
-        object_id      = <ls_base>-DetailId
-        object_id_type = zcl_log_registry=>gc_detail_type
-        action_type    = zcl_log_registry=>gc_action_view
-        log_result     = zcl_log_registry=>gc_result_success
-        remarks        = |Compare Detail { <ls_base>-DetailId } vs { <ls_compare>-DetailId } success: | &&
-                          |{ lines( ls_result-nodediff ) } node diff(s) found|
-      ) TO lt_logs.
-      zcl_log_registry=>register_log( lt_logs ).
     ENDLOOP.
   ENDMETHOD.
 
@@ -567,7 +553,7 @@ CLASS lhc_Registry IMPLEMENTATION.
         APPEND VALUE zlogtask(
             object_id      = <ls_registry>-GroupId
             object_id_type = zcl_log_registry=>gc_registry_type
-            action_type    = zcl_log_registry=>gc_action_register
+            action_type    = zcl_log_registry=>gc_action_create
             log_result     = zcl_log_registry=>gc_result_success
             remarks        = |Register { <ls_registry>-GroupName } Type { <ls_registry>-GroupTypeText } successfully!|
         ) TO lt_logs.
@@ -761,7 +747,7 @@ CLASS lhc_Registry IMPLEMENTATION.
     APPEND VALUE #(
       object_id      = is_registry-GroupId
       object_id_type = zcl_log_registry=>gc_registry_type
-      action_type    = zcl_log_registry=>gc_action_register
+      action_type    = zcl_log_registry=>gc_action_create
       log_result     = zcl_log_registry=>gc_result_fail
       remarks        = iv_remarks
     ) TO ct_logs.
@@ -788,7 +774,7 @@ CLASS lhc_Registry IMPLEMENTATION.
             TO failed-registry.
           APPEND  VALUE #( object_id    = key-GroupId
               object_id_type  = zcl_log_registry=>gc_registry_type
-              action_type = zcl_log_registry=>gc_action_create_version
+              action_type = zcl_log_registry=>gc_action_create
               log_result  = zcl_log_registry=>gc_result_fail
             remarks = |Create Version for { key-GroupId } fail: { lo_application_ex->get_text( ) }| ) TO lt_logs.
         ENDLOOP.
@@ -819,7 +805,7 @@ CLASS lhc_Registry IMPLEMENTATION.
       DATA(ls_log) = VALUE zlogtask(
               object_id    = <ls_version_rs>-GroupId
               object_id_type  = zcl_log_registry=>gc_registry_type
-              action_type = zcl_log_registry=>gc_action_create_version
+              action_type = zcl_log_registry=>gc_action_create
               log_result = zcl_log_registry=>gc_result_success
               remarks     = |Create Version for service { <ls_version_rs>-GroupId } Version NO: { <ls_version_rs>-VersionId } successfully!|
           ).
@@ -843,7 +829,7 @@ CLASS lhc_Registry IMPLEMENTATION.
       APPEND VALUE #(
         object_id   = ls_new_detail-DetailId
          object_id_type  = zcl_log_registry=>gc_detail_type
-        action_type = zcl_log_registry=>gc_action_create_version
+        action_type = zcl_log_registry=>gc_action_create
         log_result  = zcl_log_registry=>gc_result_success
         remarks     = |Generate Detail { ls_new_detail-DetailId } successfully!|
       ) TO lt_logs.
@@ -855,6 +841,7 @@ CLASS lhc_Registry IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD validateStatus.
+    DATA lt_logs TYPE ztlogtask.
     READ ENTITIES OF zi_registry IN LOCAL MODE
   ENTITY Registry
   FIELDS ( GroupId Status )
@@ -862,7 +849,7 @@ CLASS lhc_Registry IMPLEMENTATION.
   RESULT DATA(lt_registry).
 
     LOOP AT lt_registry ASSIGNING FIELD-SYMBOL(<ls_registry>).
-      DATA lt_logs TYPE ztlogtask.
+
       TRY.
 
           lt_logs = zcl_registry_helper=>check_transition(
@@ -940,29 +927,8 @@ CLASS lhc_Registry IMPLEMENTATION.
                                                  THEN if_abap_behv=>auth-allowed
                                                  ELSE if_abap_behv=>auth-unauthorized ).
     ENDIF.
-*    IF requested_authorizations-%action-scanVersion = if_abap_behv=>mk-on.
-*      AUTHORITY-CHECK OBJECT 'Z_REGISTRY'
-*        ID 'ACTVT' FIELD '16' ID 'ZGP9ACTION' FIELD 'RUN_JOB'.
-*      result-%action-scanVersion = COND #( WHEN sy-subrc = 0
-*                                                 THEN if_abap_behv=>auth-allowed
-*                                                 ELSE if_abap_behv=>auth-unauthorized ).
-*    ENDIF.
 
   ENDMETHOD.
-
-
-
-*  METHOD scanVersion.
-*        CALL FUNCTION 'Z_TRIGGER_MANUAL' STARTING NEW TASK 'SCAN_MANUAL'.
-*
-*     if sy-subrc = 0.
-*        APPEND VALUE #(
-*             %msg = new_message_with_text(
-*            severity = if_abap_behv_message=>severity-success
-*            text = 'Scan started successfully.' )
-*         ) to reported-registry.
-*     endif.
-*  ENDMETHOD.
 
   METHOD get_global_features.
       AUTHORITY-CHECK OBJECT 'Z_REGISTRY'
@@ -987,4 +953,4 @@ CLASS lhc_Registry IMPLEMENTATION.
       ).
   ENDMETHOD.
 
-ENDCLASS.
+  ENDCLASS.

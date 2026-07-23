@@ -1,15 +1,11 @@
 CLASS zcl_log_registry DEFINITION PUBLIC FINAL CREATE PRIVATE.
   PUBLIC SECTION.
     CONSTANTS:
-      gc_action_register       TYPE char10 VALUE 'REGISTER',
-      gc_action_create_version TYPE char10 VALUE 'CREATE',
-      gc_action_download       TYPE char10 VALUE 'DOWNLOAD',
-      gc_action_view           TYPE char10 VALUE 'VIEW',
-      gc_action_compare        TYPE char10 VALUE 'COMPARE',
-      gc_action_publish        TYPE char10 VALUE 'PUBLISH',
-      gc_action_unpublish      TYPE char10 VALUE 'UNPUBLISH',
-      gc_action_update      TYPE char10 VALUE 'UPDATE',
-      gc_action_run_scan TYPE char10 VALUE 'RUNSCAN'.
+      gc_action_create       TYPE char10 VALUE 'C',
+      gc_action_view           TYPE char10 VALUE 'V',
+      gc_action_compare        TYPE char10 VALUE 'CO',
+      gc_action_update      TYPE char10 VALUE 'U',
+      gc_action_run_scan TYPE char10 VALUE 'R'.
 
     CONSTANTS:
       gc_result_success TYPE ZGP9_LOG_RES_DE VALUE 'SUCCESS',

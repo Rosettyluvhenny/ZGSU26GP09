@@ -189,7 +189,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
       APPEND VALUE #(
         object_id      = ls_unpub_failed-GroupId
         object_id_type = zcl_log_registry=>gc_registry_type
-        action_type    = zcl_log_registry=>gc_action_unpublish
+        action_type    = zcl_log_registry=>gc_action_update
         log_result     = zcl_log_registry=>gc_result_fail
         remarks        = |Unpublish for { ls_unpub_src-GroupName } fail: MODIFY rejected the status update|
         job_id        = gv_scan_job_id
@@ -206,7 +206,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
         APPEND VALUE #(
           object_id      = ls_unpub_uncertain-GroupId
           object_id_type = zcl_log_registry=>gc_registry_type
-          action_type    = zcl_log_registry=>gc_action_unpublish
+          action_type    = zcl_log_registry=>gc_action_update
           log_result     = zcl_log_registry=>gc_result_fail
           remarks        = |Unpublish for { ls_unpub_uncertain-GroupName } fail: COMMIT ENTITIES failed|
            job_id        = gv_scan_job_id
@@ -222,7 +222,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
         APPEND VALUE #(
           object_id      = ls_unpub_success-GroupId
           object_id_type = zcl_log_registry=>gc_registry_type
-          action_type    = zcl_log_registry=>gc_action_unpublish
+          action_type    = zcl_log_registry=>gc_action_update
           log_result     = zcl_log_registry=>gc_result_success
           remarks        = |Unpublish for { ls_unpub_success-GroupName } successfully: service not found on gateway, status set to 'U'|
            job_id        = gv_scan_job_id
@@ -272,7 +272,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
             APPEND VALUE #(
               object_id      = ls_gen-GroupId
               object_id_type = zcl_log_registry=>gc_registry_type
-              action_type    = zcl_log_registry=>gc_action_create_version
+              action_type    = zcl_log_registry=>gc_action_create
               log_result     = zcl_log_registry=>gc_result_fail
               remarks        = |Generate Version for { ls_gen-GroupName } fail: persist reported a failed entity|
                job_id        = gv_scan_job_id
@@ -294,7 +294,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
             APPEND VALUE #(
               object_id      = ls_gen-GroupId
               object_id_type = zcl_log_registry=>gc_registry_type
-              action_type    = zcl_log_registry=>gc_action_create_version
+              action_type    = zcl_log_registry=>gc_action_create
               log_result     = zcl_log_registry=>gc_result_fail
               remarks        = |Generate Version for { ls_gen-GroupName } fail: COMMIT ENTITIES failed|
                job_id        = gv_scan_job_id
@@ -314,7 +314,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
             APPEND VALUE #(
               object_id      = ls_new_version-VersionId
               object_id_type = zcl_log_registry=>gc_version_type
-              action_type    = zcl_log_registry=>gc_action_create_version
+              action_type    = zcl_log_registry=>gc_action_create
               log_result     = zcl_log_registry=>gc_result_success
               remarks        = |Generate Version for { ls_gen-GroupName } successfully!|
                job_id        = gv_scan_job_id
@@ -325,7 +325,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
             APPEND VALUE #(
               object_id      = ls_gen-GroupId
               object_id_type = zcl_log_registry=>gc_registry_type
-              action_type    = zcl_log_registry=>gc_action_create_version
+              action_type    = zcl_log_registry=>gc_action_create
               log_result     = zcl_log_registry=>gc_result_success
               remarks        = |Generate Version for { ls_gen-GroupName } successfully!|
              job_id        = gv_scan_job_id
@@ -336,7 +336,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
             APPEND VALUE #(
               object_id      = ls_new_detail_rpt-DetailId
               object_id_type = zcl_log_registry=>gc_detail_type
-              action_type    = zcl_log_registry=>gc_action_create_version
+              action_type    = zcl_log_registry=>gc_action_create
               log_result     = zcl_log_registry=>gc_result_success
               remarks        = |Generate Detail{ ls_new_detail_rpt-DetailId } successfully!|
                job_id        = gv_scan_job_id
@@ -355,7 +355,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
           APPEND VALUE #(
             object_id      = ls_gen-GroupId
             object_id_type = zcl_log_registry=>gc_registry_type
-            action_type    = zcl_log_registry=>gc_action_create_version
+            action_type    = zcl_log_registry=>gc_action_create
             log_result     = zcl_log_registry=>gc_result_fail
             remarks        = |Generate Version for { ls_gen-GroupName } fail: { lo_application_ex->mv_detail }|
              job_id        = gv_scan_job_id

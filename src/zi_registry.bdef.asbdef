@@ -10,12 +10,8 @@ with additional save
 {
   create ( features : global );
   update ( features : global );
-//    delete;
   action ( features: instance )  generateVersion result [1] ZI_VERSION_RESULT;
-//  static action scanVersion ;
-  static action getPermissions
-  result [0..*] ZI_PERMISSION;
-
+  static action getPermissions result [0..*] ZI_PERMISSION;
 
   association _Version {create; }
   association _Detail;

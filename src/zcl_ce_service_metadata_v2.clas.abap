@@ -39,7 +39,7 @@ CLASS zcl_ce_service_metadata_v2 IMPLEMENTATION.
         ServiceId   = lv_group_id
         message = lv_message
          ) TO lt_result.
-        RETURN.
+
 
       io_response->set_data( lt_result ).
 

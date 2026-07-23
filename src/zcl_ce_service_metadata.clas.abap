@@ -52,6 +52,8 @@ CLASS zcl_ce_service_metadata IMPLEMENTATION.
         serviceid   = lv_service_id
         message = lv_message
          ) TO lt_result.
+
+        io_response->set_data( lt_result ).
         RETURN.
     ENDTRY.
 

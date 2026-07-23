@@ -1,0 +1,8 @@
+@EndUserText.label: 'Version dcl'
+@MappingRole: true
+define role ZI_VRS_DETAIL_DCL {
+    grant select on ZI_VRS_DETAIL
+        where _Registry.Status <> 'A' 
+        or ( )= aspect pfcg_auth( Z_REGISTRY, ACTVT = '03', ZGP9ACTION = 'VIEW_ARCH' );
+                        
+}

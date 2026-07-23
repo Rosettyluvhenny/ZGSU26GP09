@@ -3,10 +3,13 @@
 {
 "FROM":
 [
+"ZI_LOG_ACT_TYPE_VH",
 "ZGP9_LOG"
 ],
 "ASSOCIATED":
-[],
+[
+"ZI_LOG_ACT_TYPE_VH"
+],
 "BASE":
 [],
 "ANNO_REF":
