@@ -1,0 +1,2 @@
+sap.ui.define([],function(){"use strict";const n=()=>window.sap?.ushell;const e=()=>n()?.Container!==undefined;var s={__esModule:true};s.isInLaunchpad=e;return s});                                                                                           
+//# sourceMappingURL=Launchpad.js.map                                                                                                                                                                                                                          

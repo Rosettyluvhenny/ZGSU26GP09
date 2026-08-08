@@ -10,27 +10,27 @@ CLASS zcl_node_parser DEFINITION
   PUBLIC SECTION.
 
 
-      " ── Canonical, LOSSLESS metadata node ───────────────────────
-      " Every element in the source XML gets a node, regardless of
-      " tag name or whether it carries a Name/Alias/Target attribute.
-      "
-      " node_id     - technical id (N00001...), used only for
-      "               parent/child wiring inside this run.
-      " node_path   - positional index chain, debugging only.
-      " semantic_id - the STABLE, human-readable route from the
-      "               document root, built from Name/Target/Alias.
-      "               Two nodes never share the same semantic_id
-      "               (see assign_semantic_routes).
-      " offset_start/offset_end - character offsets (0-based) into
-      "               the ORIGINAL iv_xml string, spanning from the
-      "               '<' of the opening tag to the '>' of the
-      "               matching closing tag (or of the self-closing
-      "               tag itself).
-  TYPES:
+    " ── Canonical, LOSSLESS metadata node ───────────────────────
+    " Every element in the source XML gets a node, regardless of
+    " tag name or whether it carries a Name/Alias/Target attribute.
+    "
+    " node_id     - technical id (N00001...), used only for
+    "               parent/child wiring inside this run.
+    " node_path   - positional index chain, debugging only.
+    " semantic_id - the STABLE, human-readable route from the
+    "               document root, built from Name/Target/Alias.
+    "               Two nodes never share the same semantic_id
+    "               (see assign_semantic_routes).
+    " offset_start/offset_end - character offsets (0-based) into
+    "               the ORIGINAL iv_xml string, spanning from the
+    "               '<' of the opening tag to the '>' of the
+    "               matching closing tag (or of the self-closing
+    "               tag itself).
+    TYPES:
 
       BEGIN OF ty_tree,
-        nodes         TYPE zdnodetreett,
-        root_ids      TYPE string_table,
+        nodes    TYPE zdnodetreett,
+        root_ids TYPE string_table,
       END OF ty_tree,
 
       " Internal recursion result: the id assigned to the element
@@ -46,26 +46,26 @@ CLASS zcl_node_parser DEFINITION
     "! offset_start/offset_end (character locator into iv_xml) to
     "! every node.
     CLASS-METHODS parse
-      IMPORTING iv_xml           TYPE string
-                iv_detail_id TYPE zgp9_dtl_id_de
-      RETURNING VALUE(rs_tree)   TYPE ty_tree
+      IMPORTING iv_xml         TYPE string
+                iv_detail_id   TYPE zgp9_dtl_id_de
+      RETURNING VALUE(rs_tree) TYPE ty_tree
       RAISING   zcx_gsu26gp9.
 
     "! Separate, explicit filtering step - operates on an already
     "! parsed tree. Pass empty string for a criterion to skip it.
     CLASS-METHODS filter_by
-      IMPORTING is_tree          TYPE ty_tree
-                iv_name          TYPE string OPTIONAL
-                iv_alias         TYPE string OPTIONAL
-                iv_node_type     TYPE string OPTIONAL
-      RETURNING VALUE(rt_nodes)  TYPE zdnodetreett.
+      IMPORTING is_tree         TYPE ty_tree
+                iv_name         TYPE string OPTIONAL
+                iv_alias        TYPE string OPTIONAL
+                iv_node_type    TYPE string OPTIONAL
+      RETURNING VALUE(rt_nodes) TYPE zdnodetreett.
 
     "! Look a node up by its stable semantic_id, e.g.
     "! '/EntityType[Name=Product]/Property[Name=ID]'
     CLASS-METHODS find_by_semantic_id
-      IMPORTING is_tree         TYPE ty_tree
-                iv_semantic_id  TYPE string
-      RETURNING VALUE(rs_node)  TYPE zdnodetree.
+      IMPORTING is_tree        TYPE ty_tree
+                iv_semantic_id TYPE string
+      RETURNING VALUE(rs_node) TYPE zdnodetree.
 
     CLASS-METHODS get_attr_value
       IMPORTING is_node         TYPE zdnodetree
@@ -85,8 +85,8 @@ CLASS zcl_node_parser DEFINITION
       IMPORTING iv_xml         TYPE string
       RETURNING VALUE(rv_xstr) TYPE xstring.
 
-   CLASS-METHODS read_all_attributes
-      IMPORTING io_el TYPE REF TO if_ixml_element
+    CLASS-METHODS read_all_attributes
+      IMPORTING io_el           TYPE REF TO if_ixml_element
       RETURNING VALUE(rt_attrs) TYPE zdattributett.
 
     "! Recursively builds the node for io_el and all its descendants.
@@ -94,10 +94,10 @@ CLASS zcl_node_parser DEFINITION
     "! list of [self + every descendant] - no CHANGING parameter,
     "! caller/recursion composes results by simple concatenation.
     CLASS-METHODS build_node
-      IMPORTING io_el          TYPE REF TO if_ixml_element
-                iv_parent_id   TYPE string
-                iv_parent_path TYPE string
-                iv_depth       TYPE i
+      IMPORTING io_el            TYPE REF TO if_ixml_element
+                iv_parent_id     TYPE string
+                iv_parent_path   TYPE string
+                iv_depth         TYPE i
       RETURNING VALUE(rs_result) TYPE ty_build_result.
 
     CLASS-METHODS next_node_id
@@ -129,8 +129,8 @@ CLASS zcl_node_parser DEFINITION
     "! to nodes via document order (nodes sorted by seq == the
     "! order start-tags appear in the text).
     CLASS-METHODS compute_offsets
-      IMPORTING iv_xml    TYPE string
-      CHANGING  ct_nodes  TYPE zdnodetreett.
+      IMPORTING iv_xml   TYPE string
+      CHANGING  ct_nodes TYPE zdnodetreett.
 
     "! Finds the offset of the next unquoted '>' starting the scan
     "! at iv_from (used for opening/self-closing tags, where '>'
@@ -144,17 +144,17 @@ ENDCLASS.
 
 
 
-CLASS ZCL_NODE_PARSER IMPLEMENTATION.
+CLASS zcl_node_parser IMPLEMENTATION.
 
 
   METHOD parse.
 
     DATA(lv_xstr) = xml_to_xstring( iv_xml ).
     IF lv_xstr IS INITIAL.
-       zcx_gsu26gp9=>raise_node_parse_failed(
-         iv_detail_id = iv_detail_id
-         iv_detail    = |Node parse fail for version { iv_detail_id } |
-       ).
+      zcx_gsu26gp9=>raise_node_parse_failed(
+        iv_detail_id = iv_detail_id
+        iv_detail    = |Node parse fail for version { iv_detail_id } |
+      ).
 
 
     ENDIF.
@@ -175,10 +175,10 @@ CLASS ZCL_NODE_PARSER IMPLEMENTATION.
         lv_detail = |{ lv_detail }: { lo_err->get_reason( ) }| &&
                     | (Line { lo_err->get_line( ) }, Col { lo_err->get_column( ) })|.
       ENDIF.
-     zcx_gsu26gp9=>raise_node_parse_failed(
-         iv_detail_id = iv_detail_id
-         iv_detail    = |XML parse error in zcl_node_parser |
-       ).
+      zcx_gsu26gp9=>raise_node_parse_failed(
+          iv_detail_id = iv_detail_id
+          iv_detail    = lv_detail
+        ).
     ENDIF.
 
     CLEAR gv_seq.
@@ -253,7 +253,7 @@ CLASS ZCL_NODE_PARSER IMPLEMENTATION.
   ENDMETHOD.
 
 
-  METHOD assign_semantic_routes.
+ METHOD assign_semantic_routes.
     CLEAR gt_used_routes.
 
     " Ordinal fallback counter, scoped to (parent_id, tag) - only
@@ -288,6 +288,10 @@ CLASS ZCL_NODE_PARSER IMPLEMENTATION.
       IF lv_key_val IS INITIAL.
         lv_key_kind = `Alias`.
         lv_key_val  = get_attr_value( is_node = <ls_node> iv_attr_name = 'Alias' ).
+      ENDIF.
+     IF lv_key_val IS INITIAL.
+        lv_key_kind = `Term`.
+        lv_key_val  = get_attr_value( is_node = <ls_node> iv_attr_name = 'Term' ).
       ENDIF.
 
       DATA(lv_segment) = ``.
@@ -328,6 +332,7 @@ CLASS ZCL_NODE_PARSER IMPLEMENTATION.
       <ls_node>-semantic_id = lv_final.
     ENDLOOP.
   ENDMETHOD.
+
 
 
   METHOD compute_offsets.
@@ -512,9 +517,9 @@ CLASS ZCL_NODE_PARSER IMPLEMENTATION.
       DATA(lo_attr) = lo_attrs->get_item( sy-index - 1 ).
       IF lo_attr IS NOT INITIAL.
         DATA ls_attr TYPE zdattribute.
-         ls_attr-name  = lo_attr->get_name( ).
-         ls_attr-value = lo_attr->get_value(  ).
-    APPEND ls_attr TO rt_attrs.
+        ls_attr-name  = lo_attr->get_name( ).
+        ls_attr-value = lo_attr->get_value(  ).
+        APPEND ls_attr TO rt_attrs.
       ENDIF.
     ENDDO.
   ENDMETHOD.

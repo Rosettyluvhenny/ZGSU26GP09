@@ -108,7 +108,7 @@ CLASS ltcl_dtl_metadata_provider IMPLEMENTATION.
       iv_group_name = 'TESTGROUP' ).
 
     cl_abap_unit_assert=>assert_char_cp(
-      exp = '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++'
+      exp = 'C389D54755E92E308615DC72399DFA7C28FEACDFF5B8E0F77E30EE5BF972B989'
       act = lv_hash ).
   ENDMETHOD.
 

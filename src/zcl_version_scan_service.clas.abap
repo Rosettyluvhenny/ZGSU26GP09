@@ -264,7 +264,7 @@ CLASS zcl_version_scan_service IMPLEMENTATION.
       DATA(lo_generator) = NEW zcl_version_generator( ).
 
       TRY.
-          DATA(ls_gen_result) = lo_generator->generate( it_keys = lt_keys ).
+          DATA(ls_gen_result) = lo_generator->generate( it_keys = lt_keys iv_auto = abap_false  ).
 
           IF ls_gen_result-failed-registry IS NOT INITIAL.
             ROLLBACK ENTITIES.

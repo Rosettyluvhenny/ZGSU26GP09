@@ -290,6 +290,24 @@
      <MSGNR>810</MSGNR>
      <TEXT>Email sent successfully</TEXT>
     </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZMG_GSU26GSP09</ARBGB>
+     <MSGNR>811</MSGNR>
+     <TEXT>SendGrid delivery failed for: &amp;1</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZMG_GSU26GSP09</ARBGB>
+     <MSGNR>812</MSGNR>
+     <TEXT>Delivery not confirmed yet, msg id: &amp;1</TEXT>
+    </T100>
+    <T100>
+     <SPRSL>E</SPRSL>
+     <ARBGB>ZMG_GSU26GSP09</ARBGB>
+     <MSGNR>814</MSGNR>
+     <TEXT>No Message-Id returned; cannot verify delivery</TEXT>
+    </T100>
    </T100>
   </asx:values>
  </asx:abap>

@@ -1,0 +1,3 @@
+sap.ui.define(["./SessionStorage","./ODataClient"],function(e,n){"use strict";function t(e){return e&&e.__esModule&&typeof e.default!=="undefined"?e.default:e}const s=e["readSessionStorage"];const r=t(n);const o={authenticated:false,userName:"",csrfToken+
+:"",loginAt:null};function u(e,n=250){return new Promise(t=>{setTimeout(()=>t(e),n)})}class a{async getSession(){return u(s(o),50)}async fetchCsrfToken(){return r.refreshCsrfToken()}}return a});                                                             
+//# sourceMappingURL=AuthenticationService.js.map                                                                                                                                                                                                              

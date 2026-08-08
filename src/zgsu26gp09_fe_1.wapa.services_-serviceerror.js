@@ -1,0 +1,2 @@
+sap.ui.define([],function(){"use strict";class s extends Error{constructor(s,r,t=[]){super(r);this.name="ServiceError";this.status=s;this.details=t}}return s});                                                                                               
+//# sourceMappingURL=ServiceError.js.map                                                                                                                                                                                                                       

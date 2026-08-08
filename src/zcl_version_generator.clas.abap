@@ -40,24 +40,25 @@ CLASS zcl_version_generator DEFINITION
                                 WITH UNIQUE KEY VersionId,
            tt_Registry      TYPE SORTED TABLE OF ty_Registry
                   WITH UNIQUE KEY GroupId,
-           tt_registry_keys type table for action import zi_registry\\registry~generateversion.
+           tt_registry_keys TYPE TABLE FOR ACTION IMPORT zi_registry\\registry~generateversion.
     "! Main entry point. Pass the RAP keys (from action handler) or build
     "! equivalent key table in background job. Reads data itself and issues
     "! exactly one MODIFY ENTITIES for all registry entries.
     METHODS generate
       IMPORTING
                 it_keys          TYPE tt_registry_keys
+                iv_auto          TYPE abap_bool DEFAULT abap_true
       RETURNING
                 VALUE(rs_result) TYPE ty_version_result
       RAISING   zcx_gsu26gp9.
 
-        CLASS-METHODS xml_to_gzip
+    CLASS-METHODS xml_to_gzip
       IMPORTING iv_xml         TYPE string
       RETURNING VALUE(rv_gzip) TYPE xstring
       RAISING   zcx_gsu26gp9.
 
     CLASS-METHODS gzip_to_xml
-      IMPORTING iv_gzip      TYPE xstring
+      IMPORTING iv_gzip       TYPE xstring
       RETURNING VALUE(rv_xml) TYPE string
       RAISING   zcx_gsu26gp9.
   PRIVATE SECTION.
@@ -93,6 +94,7 @@ CLASS zcl_version_generator DEFINITION
         is_registry TYPE ty_registry
         it_version  TYPE tt_version
         iv_initial  TYPE abap_bool
+           iv_auto TYPE abap_bool
       EXPORTING
         es_payload  TYPE ty_version_payload
       RAISING
@@ -103,6 +105,7 @@ CLASS zcl_version_generator DEFINITION
         is_registry TYPE ty_registry
         it_version  TYPE tt_version
         iv_initial  TYPE abap_bool
+        iv_auto TYPE abap_bool
       EXPORTING
         es_payload  TYPE ty_version_payload
       RAISING
@@ -119,7 +122,7 @@ ENDCLASS.
 
 
 
-CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
+CLASS zcl_version_generator IMPLEMENTATION.
 
 
   METHOD generate.
@@ -127,9 +130,9 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
     " --- 1. Read all registry rows and their latest versions ---
 
 
-     read_registry( EXPORTING it_keys = it_keys
-                    IMPORTING et_registry = DATA(lt_registry)
-                              et_version  = DATA(lt_all_versions) ).
+    read_registry( EXPORTING it_keys = it_keys
+                   IMPORTING et_registry = DATA(lt_registry)
+                             et_version  = DATA(lt_all_versions) ).
     DATA lt_v2_keys TYPE zcl_registry_helper=>tt_v2_keys.
     DATA lt_v4_keys TYPE zcl_registry_helper=>tt_v4_keys.
 
@@ -138,7 +141,7 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
         WHEN '001'.
           IF ls_registry-VersionNo IS INITIAL.
             zcx_gsu26gp9=>raise_invalid_input( iv_field =  'Version No').
-            CONTINUE. " skip DB check — nothing valid to look up
+            "  CONTINUE.
           ENDIF.
 
           APPEND VALUE #(
@@ -168,55 +171,57 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
       IF zcl_registry_helper=>is_v2_found(
                iv_service_name = ls_registry-GroupName
                iv_version_no   = ls_registry-VersionNo
-               it_hits         = lt_v2_hits ) = abap_true or zcl_registry_helper=>is_v4_found(
+               it_hits         = lt_v2_hits ) = abap_true OR zcl_registry_helper=>is_v4_found(
                iv_service_name = ls_registry-GroupName
                it_hits         = lt_v4_hits ) = abap_true .
 
-      " Filter versions belonging to this registry entry.
-      DATA lt_versions_for_entry TYPE tt_Version.
+        " Filter versions belonging to this registry entry.
+        DATA lt_versions_for_entry TYPE tt_Version.
 
-      LOOP AT lt_all_versions INTO DATA(ls_version)
-        WHERE GroupId = ls_registry-GroupId.
+        LOOP AT lt_all_versions INTO DATA(ls_version)
+          WHERE GroupId = ls_registry-GroupId.
 
-        APPEND CORRESPONDING #( ls_version ) TO lt_versions_for_entry.
+          APPEND CORRESPONDING #( ls_version ) TO lt_versions_for_entry.
 
-      ENDLOOP.
+        ENDLOOP.
 
-      DATA(lv_initial) = xsdbool( lt_versions_for_entry IS INITIAL ).
+        DATA(lv_initial) = xsdbool( lt_versions_for_entry IS INITIAL ).
 
-      DATA ls_payload TYPE ty_version_payload.
-      ls_payload-registry_tky = ls_registry-GroupId.
+        DATA ls_payload TYPE ty_version_payload.
+        ls_payload-registry_tky = ls_registry-GroupId.
 
-      CASE ls_registry-GroupType.
-        WHEN '001'.
-          prepare_v2(
-            EXPORTING
-              is_registry = CORRESPONDING #( ls_registry )
-              it_version  =  lt_versions_for_entry
-              iv_initial  = lv_initial
-            IMPORTING
-              es_payload  = ls_payload ).
+        CASE ls_registry-GroupType.
+          WHEN '001'.
+            prepare_v2(
+              EXPORTING
+                is_registry = CORRESPONDING #( ls_registry )
+                it_version  =  lt_versions_for_entry
+                iv_initial  = lv_initial
+                iv_auto = iv_auto
+              IMPORTING
+                es_payload  = ls_payload ).
 
-        WHEN '002'.
-          prepare_v4(
-            EXPORTING
-              is_registry = CORRESPONDING #( ls_registry )
-              it_version  = lt_versions_for_entry
-              iv_initial  = lv_initial
-            IMPORTING
-              es_payload  = ls_payload ).
+          WHEN '002'.
+            prepare_v4(
+              EXPORTING
+                is_registry = CORRESPONDING #( ls_registry )
+                it_version  = lt_versions_for_entry
+                iv_initial  = lv_initial
+                 iv_auto = iv_auto
+              IMPORTING
+                es_payload  = ls_payload ).
 
-        WHEN OTHERS.
-          CONTINUE.   " unsupported type, skip silently
-      ENDCASE.
+          WHEN OTHERS.
+            CONTINUE.   " unsupported type, skip silently
+        ENDCASE.
 
-      APPEND ls_payload TO lt_payloads.
-       ELSE.
+        APPEND ls_payload TO lt_payloads.
+      ELSE.
         zcx_gsu26gp9=>raise_unpublished_service(
           iv_group_name = ls_registry-GroupName
           iv_version_no =  ls_registry-VersionNo ).
-          CONTINUE.
-       ENDIF.
+        "CONTINUE.
+      ENDIF.
     ENDLOOP.
 
     " --- 3. One single MODIFY for all prepared payloads ---
@@ -266,11 +271,6 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
     " ZIP
     DATA(lv_metadata_zip) = xml_to_gzip( iv_xml = lv_metadata_v2 ).
 
-    " Parse metadata (side effects only)
-*    zcl_xml_parser=>parse_metadata(
-*      EXPORTING iv_xml    = lv_metadata_v2
-*      RECEIVING rs_result = DATA(ls_overall_stat) ).
-
     " Determine version number; guard against identical hash
     DATA lv_version_no TYPE numc4.
     IF iv_initial = abap_false.
@@ -286,7 +286,9 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
     " Fill payload — single detail entry for 001
     es_payload-version_no   = lv_version_no.
     es_payload-group_hash   = lv_group_hash.
-    es_payload-trigger_type = 'M'.
+   es_payload-trigger_type = COND #(
+  WHEN iv_auto = abap_true THEN 'A'
+  ELSE 'M' ).
     APPEND VALUE #(
       %cid_ref = |NEW_VERSION_{ is_registry-GroupId }|
       %target  = VALUE #(
@@ -330,15 +332,26 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
     ENDLOOP.
 
     " Combined group hash across all services
-    DATA(lv_combined_xml) = REDUCE string(
-      INIT lv_all = ``
-      FOR ls_hash IN lt_metadata_v4
-      NEXT lv_all = lv_all && ls_hash-metadata_xml ).
+*    DATA(lv_combined_xml) = REDUCE string(
+*      INIT lv_all = ``
+*      FOR ls_hash IN lt_metadata_v4
+*      NEXT lv_all = lv_all && ls_hash-metadata_xml ).
+*
+*    DATA(lv_group_hash) = zcl_dtl_metadata_provider=>calculate_hash(
+*                            iv_metadata   = lv_combined_xml
+*                            iv_group_name = is_registry-GroupName ).
+    SORT lt_metadata_v4 BY iv_service_name.
+    DATA(lv_combined_hashes) = REDUCE string(
+          INIT lv_all = ``
+          FOR ls_hash IN lt_metadata_v4
+          NEXT lv_all = lv_all &&
+                        zcl_dtl_metadata_provider=>calculate_hash(
+                            iv_metadata   = ls_hash-metadata_xml
+                            iv_group_name = is_registry-GroupName ) ).
 
     DATA(lv_group_hash) = zcl_dtl_metadata_provider=>calculate_hash(
-                            iv_metadata   = lv_combined_xml
+                            iv_metadata   = lv_combined_hashes
                             iv_group_name = is_registry-GroupName ).
-
     " Determine version number; guard against identical hash
     DATA lv_version_no TYPE numc4.
     IF iv_initial = abap_false.
@@ -354,7 +367,9 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
     " Fill payload
     es_payload-version_no   = lv_version_no.
     es_payload-group_hash   = lv_group_hash.
-    es_payload-trigger_type = 'M'.
+   es_payload-trigger_type = COND #(
+  WHEN iv_auto = abap_true THEN 'A'
+  ELSE 'M' ).
 
   ENDMETHOD.
 
@@ -411,15 +426,18 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
   ENDMETHOD.
 
 
- METHOD xml_to_gzip.
+  METHOD xml_to_gzip.
 
     DATA lv_raw TYPE xstring.
-
     TRY.
         lv_raw = cl_abap_codepage=>convert_to(
                     source   = iv_xml
                     codepage = 'UTF-8' ).
-
+        cl_abap_gzip=>compress_binary(
+            EXPORTING
+              raw_in = lv_raw
+            IMPORTING
+              gzip_out = rv_gzip ).
       CATCH cx_parameter_invalid_range
             cx_sy_codepage_converter_init
             cx_sy_conversion_codepage.
@@ -428,45 +446,30 @@ CLASS ZCL_VERSION_GENERATOR IMPLEMENTATION.
           iv_direction = |XML to gzip|
           iv_context   = |gzip fail|
         ).
-
     ENDTRY.
-
-    cl_abap_gzip=>compress_binary(
-      EXPORTING
-        raw_in = lv_raw
-      IMPORTING
-        gzip_out = rv_gzip ).
-
   ENDMETHOD.
 
 
   METHOD gzip_to_xml.
 
     DATA lv_raw TYPE xstring.
-
-    cl_abap_gzip=>decompress_binary(
-      EXPORTING
-        gzip_in = iv_gzip
-      IMPORTING
-        raw_out = lv_raw ).
-
     TRY.
-
+        cl_abap_gzip=>decompress_binary(
+          EXPORTING
+            gzip_in = iv_gzip
+          IMPORTING
+            raw_out = lv_raw ).
         rv_xml = cl_abap_codepage=>convert_from(
                    source   = lv_raw
                    codepage = 'UTF-8' ).
-
       CATCH cx_parameter_invalid_range
             cx_sy_codepage_converter_init
             cx_sy_conversion_codepage.
 
-          zcx_gsu26gp9=>raise_gzip_failed(
-          iv_direction = |Gzip to XML|
-          iv_context   = |Gzip fail|
-        ).
-
-
+        zcx_gsu26gp9=>raise_gzip_failed(
+        iv_direction = |Gzip to XML|
+        iv_context   = |Gzip fail|
+      ).
     ENDTRY.
-
   ENDMETHOD.
 ENDCLASS.

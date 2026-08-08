@@ -266,12 +266,12 @@ CLASS zcl_registry_helper IMPLEMENTATION.
       get_current_status(
         iv_group_id = iv_group_id ).
 
-    " Create -> chưa có DB record
+    " check initial
     IF lv_old_status IS INITIAL.
       RETURN.
     ENDIF.
 
-    " Không đổi status
+    " No status change
     IF lv_old_status = iv_new_status.
       RETURN.
     ENDIF.

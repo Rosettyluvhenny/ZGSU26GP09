@@ -183,10 +183,7 @@ CLASS zcl_dtl_metadata_provider IMPLEMENTATION.
     lv_url = lv_url && '$metadata'.
 
     " Extract path from /sap/ onwards
-    rv_path = COND #(
-      WHEN sy-subrc = 0
-      THEN lv_url
-      ELSE lv_url ).
+    rv_path = lv_url.
 
   ENDMETHOD.
 
@@ -568,11 +565,11 @@ CLASS zcl_dtl_metadata_provider IMPLEMENTATION.
           iv_group_name = iv_group_id
           iv_odata_type = 'V4'
           iv_detail     = lv_error_text ).
-      ELSEIF lv_status_code <> 200.
-        zcx_gsu26gp9=>raise_meta_fetch_failed(
-          iv_group_name = iv_group_id
-          iv_odata_type = 'V4'
-          iv_detail     = lv_status_text ).
+*      ELSEIF lv_status_code <> 200.
+*        zcx_gsu26gp9=>raise_meta_fetch_failed(
+*          iv_group_name = iv_group_id
+*          iv_odata_type = 'V4'
+*          iv_detail     = lv_status_text ).
       ENDIF.
     ENDIF.
 
@@ -626,7 +623,7 @@ CLASS zcl_dtl_metadata_provider IMPLEMENTATION.
        zcx_gsu26gp9=>raise_meta_fetch_failed(
           iv_group_name = iv_group_id
           iv_odata_type = 'V4'
-          iv_detail     = lx_meta->get_text( ) ).
+          iv_detail     = '500 code return from server' ).
       ENDTRY.
     ENDLOOP.
 

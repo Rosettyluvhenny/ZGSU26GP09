@@ -84,7 +84,7 @@ CLASS lhc_detail IMPLEMENTATION.
   METHOD getNodeTree.
     DATA lt_logs TYPE ztlogtask.
 
-    " static action -> đọc theo %param-detailid, không còn %tky đầu vào
+    " static action -> read by %param
     READ ENTITIES OF zi_registry IN LOCAL MODE
       ENTITY Detail
       FIELDS ( DetailId MetadataXml )
@@ -310,78 +310,280 @@ CLASS lhc_detail IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
 
-  METHOD sendEmail.
+METHOD sendEmail.
 
-    " ── 1. Đọc parameter đầu vào từ Request ───────────────────
-    READ TABLE keys INTO DATA(ls_key) INDEX 1.
-    IF sy-subrc <> 0. RETURN. ENDIF.
+  DATA lt_logs TYPE ztlogtask.
 
-    DATA(lv_param) = ls_key-%param.
+  " ── 1. Input ────────────────────────────────────────────────────
+  READ TABLE keys INTO DATA(ls_key) INDEX 1.
 
-    " ── 2. Validate đầu vào bắt buộc ────────────────────────────
-    IF lv_param-HtmlContent IS INITIAL.
-      DATA lv_html_err_msg TYPE string.
-      MESSAGE e002(zmg_gsu26gsp09) WITH 'HtmlContent' INTO lv_html_err_msg.
-      APPEND VALUE #(
-        %cid   = ls_key-%cid
-        %param = VALUE ZI_EMAIL_SEND_RESULT(
-          success = abap_false
-          message = lv_html_err_msg )
-      ) TO result.
-      RETURN.
-    ENDIF.
+  IF sy-subrc <> 0.
+    RETURN.
+  ENDIF.
 
-    IF lv_param-Recipients IS INITIAL.
-      DATA lv_recip_err_msg TYPE string.
-      MESSAGE e002(zmg_gsu26gsp09) WITH 'Recipients' INTO lv_recip_err_msg.
-      APPEND VALUE #(
-        %cid   = ls_key-%cid
-        %param = VALUE ZI_EMAIL_SEND_RESULT(
-          success = abap_false
-          message = lv_recip_err_msg )
-      ) TO result.
-      RETURN.
-    ENDIF.
+  DATA(lv_param) = ls_key-%param.
 
-    " ── 3. Xác định subject ─────────────────────────────────────
-    DATA(lv_subject) = COND string(
+
+  " ── 2. Required fields ─────────────────────────────────────────
+  IF lv_param-HtmlContent IS INITIAL.
+
+    DATA lv_html_err_msg TYPE string.
+
+    MESSAGE e002(zmg_gsu26gsp09)
+      WITH 'HtmlContent'
+      INTO lv_html_err_msg.
+
+    APPEND VALUE #(
+      %cid = ls_key-%cid
+    ) TO failed-detail.
+
+    APPEND VALUE #(
+      %cid = ls_key-%cid
+      %msg = new_message_with_text(
+               severity = if_abap_behv_message=>severity-error
+               text     = lv_html_err_msg )
+    ) TO reported-detail.
+
+    RETURN.
+
+  ENDIF.
+
+
+  IF lv_param-Recipients IS INITIAL.
+
+    DATA lv_recip_err_msg TYPE string.
+
+    MESSAGE e002(zmg_gsu26gsp09)
+      WITH 'Recipients'
+      INTO lv_recip_err_msg.
+
+    APPEND VALUE #(
+      %cid = ls_key-%cid
+    ) TO failed-detail.
+
+    APPEND VALUE #(
+      %cid = ls_key-%cid
+      %msg = new_message_with_text(
+               severity = if_abap_behv_message=>severity-error
+               text     = lv_recip_err_msg )
+    ) TO reported-detail.
+
+    RETURN.
+
+  ENDIF.
+
+
+  " ── 3. Subject ─────────────────────────────────────────────────
+  DATA(lv_subject) =
+    COND string(
       WHEN lv_param-Subject IS NOT INITIAL
       THEN lv_param-Subject
-      ELSE |OData Metadata Compare Report - | &&
-           |{ sy-datum+6(2) }/{ sy-datum+4(2) }/{ sy-datum(4) } | &&
-           |{ sy-uzeit(2) }:{ sy-uzeit+2(2) }:{ sy-uzeit+4(2) }| ).
+      ELSE
+        |OData Metadata Compare Report - | &&
+        |{ sy-datum+6(2) }/{ sy-datum+4(2) }/{ sy-datum(4) } | &&
+        |{ sy-uzeit(2) }:{ sy-uzeit+2(2) }:{ sy-uzeit+4(2) }| ).
 
-    " ── 4. Gửi email qua SendGrid ────────────────────────────────
-    DATA(ls_send) = zcl_email_helper_gp9=>send_via_sendgrid(
-      iv_html       = lv_param-HtmlContent
-      iv_recipients = lv_param-Recipients
-      iv_subject    = lv_subject ).
 
-    " ── 5. Build chi tiết per-recipient thành text ──────────────
-    DATA lv_recip_detail TYPE string.
-    LOOP AT ls_send-recipients INTO DATA(ls_recip).
-      IF lv_recip_detail IS NOT INITIAL.
-        lv_recip_detail = lv_recip_detail && ` | `.
+  " ── 4. Optional Version XML attachment ─────────────────────────
+  DATA lt_attachments TYPE zcl_email_helper_gp9=>tt_attachment.
+
+  " Dùng DetailId thật làm OBJECT_ID của audit log.
+  DATA lv_log_object_id TYPE zgp9_vrs_detail-detail_id.
+
+  IF lv_param-AttachVersionId IS NOT INITIAL.
+
+    SELECT SINGLE
+           detail_id,
+           metadata_xml,
+           service_def_id
+      FROM zgp9_vrs_detail
+      WHERE version_id = @lv_param-AttachVersionId
+      INTO @DATA(ls_detail).
+
+    IF sy-subrc = 0.
+
+      lv_log_object_id = ls_detail-detail_id.
+
+      IF ls_detail-metadata_xml IS NOT INITIAL.
+
+        " METADATA_XML trong DB là RAWSTRING chứa GZIP.
+        " Decompress về XML binary trước khi Base64 để attach .xml.
+        DATA lv_xml_raw TYPE xstring.
+
+        TRY.
+
+            cl_abap_gzip=>decompress_binary(
+              EXPORTING
+                gzip_in = ls_detail-metadata_xml
+              IMPORTING
+                raw_out = lv_xml_raw ).
+
+          CATCH cx_root INTO DATA(lx_gzip).
+
+            APPEND VALUE #(
+              %cid = ls_key-%cid
+            ) TO failed-detail.
+
+            APPEND VALUE #(
+              %cid = ls_key-%cid
+              %msg = new_message_with_text(
+                       severity = if_abap_behv_message=>severity-error
+                       text     = lx_gzip->get_text( ) )
+            ) TO reported-detail.
+
+            zcl_log_registry=>clear_log_tasks( ).
+
+            APPEND VALUE #(
+              object_id      = lv_log_object_id
+              object_id_type = zcl_log_registry=>gc_detail_type
+              action_type    = zcl_log_registry=>gc_action_create
+              log_result     = zcl_log_registry=>gc_result_fail
+              remarks        =
+                |Send email to { lv_param-Recipients } fail: | &&
+                |cannot decompress metadata XML. { lx_gzip->get_text( ) } | &&
+                |AttachVersionId={ lv_param-AttachVersionId }|
+            ) TO lt_logs.
+
+            zcl_log_registry=>write_log_fail( lt_logs ).
+
+            RETURN.
+
+        ENDTRY.
+
+
+        IF lv_xml_raw IS NOT INITIAL.
+
+          DATA(lv_base64) =
+            cl_http_utility=>encode_x_base64(
+              unencoded = lv_xml_raw ).
+
+          APPEND VALUE #(
+            filename       = |{ ls_detail-service_def_id }_metadata.xml|
+            mimetype       = 'application/xml'
+            content_base64 = lv_base64
+          ) TO lt_attachments.
+
+        ENDIF.
+
       ENDIF.
-      lv_recip_detail = lv_recip_detail &&
-        ls_recip-email && `: ` && ls_recip-status.
-    ENDLOOP.
 
-    IF strlen( lv_recip_detail ) > 1000.
-      lv_recip_detail = lv_recip_detail(997) && `...`.
     ENDIF.
 
-    " ── 6. Trả kết quả hiển thị về OData Response ───────────────
-    APPEND VALUE #(
-      %cid   = ls_key-%cid
-      %param = VALUE ZI_EMAIL_SEND_RESULT(
-        success          = ls_send-success
-        message          = ls_send-message
-        failedrecip     = ls_send-failed_recip
-        recipientdetail = lv_recip_detail )
-    ) TO result.
+  ENDIF.
 
-  ENDMETHOD.
+
+  " ── 5. Send HTML + optional attachment via SendGrid ─────────────
+  DATA(ls_send) =
+    zcl_email_helper_gp9=>send_via_sendgrid(
+      iv_html        = lv_param-HtmlContent
+      iv_recipients  = lv_param-Recipients
+      iv_subject     = lv_subject
+      it_attachments = lt_attachments ).
+
+  " ── 6. Build recipient result ──────────────────────────────────
+  DATA lv_recip_detail TYPE string.
+
+  LOOP AT ls_send-recipients
+    INTO DATA(ls_recip).
+
+    IF lv_recip_detail IS NOT INITIAL.
+      lv_recip_detail =
+        lv_recip_detail && ` | `.
+    ENDIF.
+
+    lv_recip_detail =
+      lv_recip_detail &&
+      ls_recip-email &&
+      `: ` &&
+      ls_recip-status.
+
+    IF ls_recip-response IS NOT INITIAL.
+
+      lv_recip_detail =
+        lv_recip_detail &&
+        ` - ` &&
+        ls_recip-response.
+
+    ENDIF.
+
+  ENDLOOP.
+
+  IF strlen( lv_recip_detail ) > 1000.
+    lv_recip_detail =
+      lv_recip_detail(997) && `...`.
+  ENDIF.
+
+
+  " ── 7. Synchronous SendGrid failure ────────────────────────────
+  IF ls_send-success = abap_false.
+
+    APPEND VALUE #(
+      %cid = ls_key-%cid
+    ) TO failed-detail.
+
+    APPEND VALUE #(
+      %cid = ls_key-%cid
+      %msg = new_message_with_text(
+               severity = if_abap_behv_message=>severity-error
+               text     = ls_send-message )
+    ) TO reported-detail.
+
+
+    zcl_log_registry=>clear_log_tasks( ).
+
+    APPEND VALUE #(
+      object_id      = lv_log_object_id
+      object_id_type = zcl_log_registry=>gc_detail_type
+      action_type    = zcl_log_registry=>gc_action_create
+      log_result     = zcl_log_registry=>gc_result_fail
+      remarks        =
+        |Send email to { lv_param-Recipients } fail: { ls_send-message } | &&
+        |({ ls_send-failed_recip })| &&
+        COND string(
+          WHEN lv_param-AttachVersionId IS NOT INITIAL
+          THEN | AttachVersionId={ lv_param-AttachVersionId }|
+          ELSE `` )
+    ) TO lt_logs.
+
+    zcl_log_registry=>write_log_fail( lt_logs ).
+
+    RETURN.
+
+  ENDIF.
+
+
+  " ── 8. Success log ─────────────────────────────────────────────
+  APPEND VALUE #(
+    object_id      = lv_log_object_id
+    object_id_type = zcl_log_registry=>gc_detail_type
+    action_type    = zcl_log_registry=>gc_action_create
+    log_result     = zcl_log_registry=>gc_result_success
+    remarks        =
+      |Send email to { lv_param-Recipients } successfully.| &&
+      COND string(
+        WHEN lv_param-AttachVersionId IS NOT INITIAL
+        THEN | AttachVersionId={ lv_param-AttachVersionId }|
+        ELSE `` )
+  ) TO lt_logs.
+
+
+  zcl_log_registry=>register_log( lt_logs ).
+
+
+  " ── 9. Action result ────────────────────────────────────────────
+  APPEND VALUE #(
+    %cid = ls_key-%cid
+    %param = VALUE ZI_EMAIL_SEND_RESULT(
+      success         = ls_send-success
+      message         = ls_send-message
+      failedrecip     = ls_send-failed_recip
+      recipientdetail = lv_recip_detail )
+  ) TO result.
+
+ENDMETHOD.
+
+
+
 
 ENDCLASS.
 
@@ -402,42 +604,42 @@ CLASS lhc_version IMPLEMENTATION.
   METHOD get_global_authorizations.
   ENDMETHOD.
 
-METHOD compareVersion.
-  DATA lt_logs TYPE ztlogtask.
+  METHOD compareVersion.
+      DATA lt_logs TYPE ztlogtask.
 
-  LOOP AT keys INTO DATA(ls_key).
+      LOOP AT keys INTO DATA(ls_key).
 
-    TRY.
-        DATA(ls_diff) = zcl_compare_engine=>compare_versions(
-          iv_base_version = ls_key-%param-BaseVrsId
-          iv_comp_version = ls_key-%param-CompareVrsId ).
+        TRY.
+            DATA(ls_diff) = zcl_compare_engine=>compare_versions(
+              iv_base_version = ls_key-%param-BaseVrsId
+              iv_comp_version = ls_key-%param-CompareVrsId ).
 
-        result = VALUE #( BASE result
-          ( %cid   = ls_key-%cid
-            %param = ls_diff ) ).
+            result = VALUE #( BASE result
+              ( %cid   = ls_key-%cid
+                %param = ls_diff ) ).
 
-      CATCH zcx_gsu26gp9 INTO DATA(lo_compare_ex).
-        APPEND VALUE #( %cid = ls_key-%cid ) TO failed-version.
-        APPEND VALUE #(
-          %cid = ls_key-%cid
-          %msg = new_message_with_text(
-                   severity = if_abap_behv_message=>severity-error
-                   text     = lo_compare_ex->get_text( ) )
-        ) TO reported-version.
+          CATCH zcx_gsu26gp9 INTO DATA(lo_compare_ex).
+            APPEND VALUE #( %cid = ls_key-%cid ) TO failed-version.
+            APPEND VALUE #(
+              %cid = ls_key-%cid
+              %msg = new_message_with_text(
+                       severity = if_abap_behv_message=>severity-error
+                       text     = lo_compare_ex->get_text( ) )
+            ) TO reported-version.
 
-        zcl_log_registry=>clear_log_tasks( ).
-        APPEND VALUE #(
-          object_id      = ls_key-%param-BaseVrsId
-          object_id_type = zcl_log_registry=>gc_registry_type
-          action_type    = zcl_log_registry=>gc_action_view
-          log_result     = zcl_log_registry=>gc_result_fail
-          remarks        = |Compare Version { ls_key-%param-BaseVrsId } vs { ls_key-%param-CompareVrsId } fail: { lo_compare_ex->get_text( ) }|
-        ) TO lt_logs.
-        zcl_log_registry=>write_log_fail( lt_logs ).
-    ENDTRY.
+            zcl_log_registry=>clear_log_tasks( ).
+            APPEND VALUE #(
+              object_id      = ls_key-%param-BaseVrsId
+              object_id_type = zcl_log_registry=>gc_registry_type
+              action_type    = zcl_log_registry=>gc_action_view
+              log_result     = zcl_log_registry=>gc_result_fail
+              remarks        = |Compare Version { ls_key-%param-BaseVrsId } vs { ls_key-%param-CompareVrsId } fail: { lo_compare_ex->get_text( ) }|
+            ) TO lt_logs.
+            zcl_log_registry=>write_log_fail( lt_logs ).
+        ENDTRY.
 
-  ENDLOOP.
-ENDMETHOD.
+      ENDLOOP.
+    ENDMETHOD.
 
 ENDCLASS.
 
@@ -461,8 +663,8 @@ CLASS lhc_Registry DEFINITION INHERITING FROM cl_abap_behavior_handler.
       IMPORTING keys REQUEST requested_features FOR registry RESULT result.
     METHODS get_global_authorizations FOR GLOBAL AUTHORIZATION
       IMPORTING REQUEST requested_authorizations FOR registry RESULT result.
-    METHODS get_global_features FOR GLOBAL FEATURES
-      IMPORTING REQUEST requested_features FOR registry RESULT result.
+*    METHODS get_global_features FOR GLOBAL FEATURES
+*      IMPORTING REQUEST requested_features FOR registry RESULT result.
     METHODS getpermissions FOR MODIFY
       IMPORTING keys FOR ACTION registry~getpermissions RESULT result.
 
@@ -759,7 +961,7 @@ CLASS lhc_Registry IMPLEMENTATION.
 
     TRY.
 
-        DATA(ls_result) = NEW zcl_version_generator( )->generate( it_keys = keys ).
+        DATA(ls_result) = NEW zcl_version_generator( )->generate( it_keys = keys iv_auto = abap_false ).
 
       CATCH zcx_gsu26gp9 INTO DATA(lo_application_ex).
         LOOP AT keys INTO DATA(key).
@@ -776,18 +978,12 @@ CLASS lhc_Registry IMPLEMENTATION.
               object_id_type  = zcl_log_registry=>gc_registry_type
               action_type = zcl_log_registry=>gc_action_create
               log_result  = zcl_log_registry=>gc_result_fail
-            remarks = |Create Version for { key-GroupId } fail: { lo_application_ex->get_text( ) }| ) TO lt_logs.
+            remarks = |Create Version for { key-GroupId } fail { lo_application_ex->get_text( ) }| ) TO lt_logs.
         ENDLOOP.
 
         " ── Fail log: drop any buffered success entries for these keys first. ──
         zcl_log_registry=>clear_log_tasks( ).
         zcl_log_registry=>write_log_fail( lt_logs ).
-
-        IF sy-subrc <> 0.
-
-*       MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
-*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
-        ENDIF.
 
         RETURN.
 
@@ -930,16 +1126,16 @@ CLASS lhc_Registry IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD get_global_features.
-      AUTHORITY-CHECK OBJECT 'Z_REGISTRY'
-            ID 'ACTVT' FIELD '02' ID 'ACTVT' FIELD '01'.
-            result-%create = COND #( WHEN sy-subrc = 0
-                             THEN if_abap_behv=>auth-allowed
-                             ELSE if_abap_behv=>auth-unauthorized ).
-             result-%update = COND #( WHEN sy-subrc = 0
-             THEN if_abap_behv=>auth-allowed
-             ELSE if_abap_behv=>auth-unauthorized ).
-  ENDMETHOD.
+*  METHOD get_global_features.
+*      AUTHORITY-CHECK OBJECT 'Z_REGISTRY'
+*            ID 'ACTVT' FIELD '02' ID 'ACTVT' FIELD '01'.
+*            result-%create = COND #( WHEN sy-subrc = 0
+*                             THEN if_abap_behv=>auth-allowed
+*                             ELSE if_abap_behv=>auth-unauthorized ).
+*             result-%update = COND #( WHEN sy-subrc = 0
+*             THEN if_abap_behv=>auth-allowed
+*             ELSE if_abap_behv=>auth-unauthorized ).
+*  ENDMETHOD.
 
   METHOD getPermissions.
       DATA(lt_permission) = zcl_permission_service=>get_permissions( ).

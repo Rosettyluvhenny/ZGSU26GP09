@@ -39,7 +39,8 @@ CHECK it_logs IS NOT INITIAL.
 
 
   IF lt_zgp9_log IS NOT INITIAL.
-    INSERT zgp9_log FROM TABLE @lt_zgp9_log ACCEPTING DUPLICATE KEYS.
+    INSERT zgp9_log FROM TABLE @lt_zgp9_log.
+*     ACCEPTING DUPLICATE KEYS.
 
     IF sy-subrc <> 0.
       RAISE log_insert_failed.

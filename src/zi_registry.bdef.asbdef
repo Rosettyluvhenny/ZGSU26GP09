@@ -8,8 +8,8 @@ authorization master ( global)
 etag master LastChangeAt
 with additional save
 {
-  create ( features : global );
-  update ( features : global );
+  create ;
+  update ;
   action ( features: instance )  generateVersion result [1] ZI_VERSION_RESULT;
   static action getPermissions result [0..*] ZI_PERMISSION;
 
