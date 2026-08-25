@@ -9,8 +9,8 @@ define root view entity ZC_REGISTRY
   key GroupId,
       @Search.defaultSearchElement: true
       GroupName,
-      @Consumption.valueHelpDefinition: [{ entity: { name: 'ZI_GRP_TYPE_VH', element: 'TypeId' } }]
-      @ObjectModel.text.element: [ 'GroupTypeText' ]
+//      @Consumption.valueHelpDefinition: [{ entity: { name: 'ZI_GRP_TYPE_VH', element: 'TypeId' } }]
+//      @ObjectModel.text.element: [ 'GroupTypeText' ]
       GroupType,
       GroupTypeText,
       VersionNo, 

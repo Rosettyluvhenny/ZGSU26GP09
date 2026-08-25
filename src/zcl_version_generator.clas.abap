@@ -171,7 +171,8 @@ CLASS zcl_version_generator IMPLEMENTATION.
       IF zcl_registry_helper=>is_v2_found(
                iv_service_name = ls_registry-GroupName
                iv_version_no   = ls_registry-VersionNo
-               it_hits         = lt_v2_hits ) = abap_true OR zcl_registry_helper=>is_v4_found(
+               it_hits         = lt_v2_hits ) = abap_true
+               OR zcl_registry_helper=>is_v4_found(
                iv_service_name = ls_registry-GroupName
                it_hits         = lt_v4_hits ) = abap_true .
 

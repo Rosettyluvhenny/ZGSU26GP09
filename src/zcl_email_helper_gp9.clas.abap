@@ -30,14 +30,6 @@ CLASS zcl_email_helper_gp9 DEFINITION
       END OF ty_attachment,
       tt_attachment TYPE STANDARD TABLE OF ty_attachment WITH EMPTY KEY.
 
-    CLASS-METHODS send_html_email
-      IMPORTING
-        iv_html          TYPE string
-        iv_recipients    TYPE string
-        iv_subject       TYPE string
-      RETURNING
-        VALUE(rs_result) TYPE ty_send_result.
-
     CLASS-METHODS send_via_sendgrid
       IMPORTING
         iv_html          TYPE string
@@ -77,110 +69,6 @@ ENDCLASS.
 
 
 CLASS zcl_email_helper_gp9 IMPLEMENTATION.
-
-  METHOD send_html_email.
-
-    rs_result-success = abap_true.
-
-    DATA(lt_emails) = split_recipients( iv_recipients ).
-
-    IF lt_emails IS INITIAL.
-      MESSAGE ID 'ZMG_GSU26GSP09' TYPE 'E' NUMBER '802'
-        INTO DATA(lv_msg_802).
-      rs_result-success = abap_false.
-      rs_result-message = lv_msg_802.
-      RETURN.
-    ENDIF.
-
-    TRY.
-
-        DATA(lo_send_request) = cl_bcs=>create_persistent( ).
-
-        DATA lt_html_lines TYPE soli_tab.
-        DATA lv_offset     TYPE i VALUE 0.
-        DATA lv_total      TYPE i.
-        DATA lv_chunk      TYPE soli.
-
-        lv_total = strlen( iv_html ).
-
-        WHILE lv_offset < lv_total.
-
-          DATA(lv_remaining) = lv_total - lv_offset.
-          DATA(lv_take) = COND i(
-            WHEN lv_remaining >= 255 THEN 255
-            ELSE lv_remaining ).
-
-          lv_chunk-line = iv_html+lv_offset(lv_take).
-          APPEND lv_chunk TO lt_html_lines.
-          lv_offset += lv_take.
-
-        ENDWHILE.
-
-        DATA(lo_document) = cl_document_bcs=>create_document(
-          i_type    = 'HTM'
-          i_subject = CONV #( iv_subject )
-          i_length  = CONV #( lv_total )
-          i_text    = lt_html_lines ).
-
-        lo_send_request->set_document( lo_document ).
-
-        DATA lv_failed TYPE string.
-
-        LOOP AT lt_emails INTO DATA(lv_email).
-
-          IF validate_email( lv_email ) = abap_false.
-            lv_failed = lv_failed && lv_email && '; '.
-            CONTINUE.
-          ENDIF.
-
-          DATA(lo_recipient) =
-            cl_cam_address_bcs=>create_internet_address(
-              i_address_string = CONV #( lv_email ) ).
-
-          lo_send_request->add_recipient(
-            EXPORTING
-              i_recipient = lo_recipient
-              i_express   = abap_true ).
-
-        ENDLOOP.
-
-        rs_result-failed_recip = lv_failed.
-
-        DATA(lo_sender) =
-          cl_sapuser_bcs=>create( i_user = sy-uname ).
-
-        lo_send_request->set_sender( lo_sender ).
-        lo_send_request->send( i_with_error_screen = abap_false ).
-
-        COMMIT WORK.
-
-        IF lv_failed IS NOT INITIAL.
-
-          MESSAGE ID 'ZMG_GSU26GSP09' TYPE 'I' NUMBER '809'
-            INTO DATA(lv_msg_809)
-            WITH lv_failed.
-
-          rs_result-message = lv_msg_809.
-
-        ELSE.
-
-          MESSAGE ID 'ZMG_GSU26GSP09' TYPE 'S' NUMBER '810'
-            INTO DATA(lv_msg_810).
-
-          rs_result-message = lv_msg_810.
-
-        ENDIF.
-
-      CATCH cx_bcs INTO DATA(lx_bcs).
-
-        rs_result-success = abap_false.
-        rs_result-message = lx_bcs->get_text( ).
-        ROLLBACK WORK.
-
-    ENDTRY.
-
-  ENDMETHOD.
-
 
   METHOD send_via_sendgrid.
 

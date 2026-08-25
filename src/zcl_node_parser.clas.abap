@@ -293,7 +293,14 @@ CLASS zcl_node_parser IMPLEMENTATION.
         lv_key_kind = `Term`.
         lv_key_val  = get_attr_value( is_node = <ls_node> iv_attr_name = 'Term' ).
       ENDIF.
-
+     IF lv_key_val IS INITIAL.
+        lv_key_kind = `Property`.
+        lv_key_val  = get_attr_value( is_node = <ls_node> iv_attr_name = 'Property' ).
+      ENDIF.
+       IF lv_key_val IS INITIAL.
+        lv_key_kind = `Type`.
+        lv_key_val  = get_attr_value( is_node = <ls_node> iv_attr_name = 'Type' ).
+      ENDIF.
       DATA(lv_segment) = ``.
       IF lv_key_val IS NOT INITIAL.
         lv_segment = |{ <ls_node>-node_type }[{ lv_key_kind }={ lv_key_val }]|.

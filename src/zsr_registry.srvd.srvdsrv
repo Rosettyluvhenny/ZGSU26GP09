@@ -12,6 +12,4 @@ define service ZSR_REGISTRY {
   expose ZI_LOG_ACT_TYPE_VH;
   expose ZC_PublishedService as PublishedService;
   expose ZC_SERVICEDEFINITION as ServiceDefinition;
-  expose ZC_SERVICEMETADATAFULL_v4 as ServiceMetadataFullV4;
-  expose ZC_SERVICEMETADATAFULL_V2 as ServiceMetadataFullV2;
 }
